@@ -1,6 +1,7 @@
 package com.doubao.medialibrary
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,26 +24,47 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+
+/** 全 App 统一配色：深色影院风 + 琥珀金主色 */
+object AppColors {
+    val Bg = Color(0xFF0E1116)
+    val Surface = Color(0xFF141922)
+    val Surface2 = Color(0xFF1A1F27)
+    val Surface3 = Color(0xFF232A35)
+    val Primary = Color(0xFFF2B544)
+    val OnPrimary = Color(0xFF1A1200)
+    val TextPrimary = Color(0xFFF5F7FA)
+    val TextSecondary = Color(0xFF9AA4B2)
+    val Green = Color(0xFF22C55E)
+    val Blue = Color(0xFF3B82F6)
+    val Danger = Color(0xFFEF4444)
+    val Outline = Color(0xFF2A3340)
+}
 
 fun formatSize(bytes: Long): String {
     if (bytes <= 0) return ""
@@ -61,11 +83,11 @@ fun Tag(text: String, bg: Color) {
     Text(
         text,
         color = Color.White,
-        fontSize = 11.sp,
+        fontSize = 10.sp,
         fontWeight = FontWeight.Bold,
         modifier = Modifier
             .background(bg, RoundedCornerShape(4.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .padding(horizontal = 5.dp, vertical = 2.dp)
     )
 }
 
@@ -93,177 +115,264 @@ fun RemoteImage(
 fun PosterBox(url: String, code: String, modifier: Modifier = Modifier, overlay: @Composable BoxScope.() -> Unit = {}) {
     Box(
         modifier = modifier
-            .background(Color(0xFF1B1D22))
+            .background(AppColors.Surface2)
     ) {
         if (url.isNotBlank()) {
             RemoteImage(url = url, modifier = Modifier.fillMaxSize())
         } else {
             Text(
                 code.ifBlank { "无封面" },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.align(Alignment.Center)
+                color = AppColors.TextSecondary,
+                fontSize = 12.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(8.dp)
             )
         }
         overlay()
     }
 }
 
+/** 胶囊筛选/分类按钮 */
 @Composable
-fun MediaGridCard(item: MediaSummary, onClick: () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(10.dp),
+fun PillChip(text: String, selected: Boolean, onClick: () -> Unit, small: Boolean = false) {
+    val bg = if (selected) AppColors.Primary else AppColors.Surface2
+    val fg = if (selected) AppColors.OnPrimary else AppColors.TextSecondary
+    Text(
+        text,
+        color = fg,
+        fontSize = if (small) 12.sp else 13.sp,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(if (small) 9.dp else 20.dp))
+            .background(bg)
+            .clickable { onClick() }
+            .padding(horizontal = if (small) 11.dp else 14.dp, vertical = if (small) 6.dp else 8.dp)
+    )
+}
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .width(3.dp)
+                .height(15.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(AppColors.Primary)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(text, color = AppColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.weight(1f))
+        trailing?.invoke()
+    }
+}
+
+@Composable
+fun MediaGridCard(item: MediaSummary, onClick: () -> Unit, posterRadius: Dp = 10.dp) {
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
     ) {
-        Column {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(posterRadius))
+                .background(AppColors.Surface2)
+        ) {
             PosterBox(
                 url = item.posterUrl,
                 code = item.code,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.72f)
+                modifier = Modifier.fillMaxSize()
             ) {
+                // 底部渐变，保证角标可读
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp)
+                        .height(52.dp)
                         .align(Alignment.BottomCenter)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA000000))))
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
                 )
+                // 左下角：绿色底白字「可更新LTX」（只由服务端按勾选分类返回 ltx_update）
                 if (item.ltxUpdate) {
                     Text(
                         "可更新LTX",
                         color = Color.White,
-                        fontSize = 11.sp,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(6.dp)
+                            .background(AppColors.Green, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                    )
+                }
+                // 右下角：小标记
+                val corner = when {
+                    item.videoCount > 1 -> "多P"
+                    item.hasSubtitle -> "字"
+                    else -> ""
+                }
+                if (corner.isNotBlank()) {
+                    Text(
+                        corner,
+                        color = Color(0xFFE5E7EB),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(6.dp)
+                            .background(Color(0xAA000000), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 4.dp, vertical = 1.5.dp)
+                    )
+                }
+                if (item.status == "favorite") {
+                    Icon(
+                        Icons.Filled.Star,
+                        contentDescription = "已收藏",
+                        tint = AppColors.Primary,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .size(16.dp)
+                            .background(Color(0x88000000), RoundedCornerShape(8.dp))
+                            .padding(2.dp)
+                    )
+                }
+                if (item.status == "deleted") {
+                    Text(
+                        "待删",
+                        color = Color.White,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(6.dp)
-                            .background(Color(0xFF16A34A), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-                if (item.hasSubtitle) {
-                    Text(
-                        "有字幕",
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(6.dp)
-                            .background(Color(0xCC1565C0), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-                if (item.status == "favorite") {
-                    Text(
-                        "★",
-                        color = Color(0xFFFFD54F),
-                        fontSize = 14.sp,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp)
-                    )
-                }
-            }
-            Column(Modifier.padding(8.dp)) {
-                Text(
-                    item.code.ifBlank { item.libLabel },
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    item.shortName.ifBlank { item.title },
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-                if (item.actors.isNotEmpty()) {
-                    Text(
-                        item.actors.joinToString(" / "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp)
+                            .background(AppColors.Danger, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 4.dp, vertical = 1.5.dp)
                     )
                 }
             }
         }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            item.code.ifBlank { item.shortName.ifBlank { item.libLabel } },
+            color = AppColors.TextPrimary,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
+        Text(
+            item.shortName.ifBlank { item.title },
+            color = AppColors.TextSecondary,
+            fontSize = 10.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp, vertical = 1.dp)
+        )
     }
 }
 
 @Composable
 fun MediaRow(item: MediaSummary, onClick: () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(10.dp),
+    Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(AppColors.Surface2)
             .clickable { onClick() }
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            PosterBox(
-                url = item.posterUrl,
-                code = item.code,
-                modifier = Modifier
-                    .width(64.dp)
-                    .height(90.dp)
-                    .background(Color(0xFF1B1D22), RoundedCornerShape(6.dp))
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        item.code.ifBlank { item.libLabel },
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (item.ltxUpdate) {
-                        Spacer(Modifier.width(6.dp))
-                        Tag("可更新LTX", Color(0xFF16A34A))
-                    }
-                    if (item.status == "favorite") {
-                        Spacer(Modifier.width(4.dp))
-                        Text("★", color = Color(0xFFFFD54F), fontSize = 14.sp)
-                    }
-                }
+        PosterBox(
+            url = item.posterUrl,
+            code = item.code,
+            modifier = Modifier
+                .width(62.dp)
+                .height(90.dp)
+                .clip(RoundedCornerShape(8.dp))
+        ) {
+            if (item.ltxUpdate) {
                 Text(
-                    item.shortName.ifBlank { item.title },
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp)
+                    "可更新LTX",
+                    color = Color.White,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(3.dp)
+                        .background(AppColors.Green, RoundedCornerShape(3.dp))
+                        .padding(horizontal = 3.dp, vertical = 1.dp)
                 )
-                if (item.actors.isNotEmpty()) {
-                    Text(
-                        item.actors.joinToString(" / "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    item.code.ifBlank { item.libLabel },
+                    color = AppColors.TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (item.status == "favorite") {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = AppColors.Primary, modifier = Modifier.size(14.dp))
                 }
-                if (item.note.isNotBlank()) {
-                    Text(
-                        "📝 ${item.note}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
+                if (item.status == "deleted") {
+                    Spacer(Modifier.width(4.dp))
+                    Tag("待删", AppColors.Danger)
                 }
+                if (item.hasSubtitle) {
+                    Spacer(Modifier.width(4.dp))
+                    Tag("字幕", AppColors.Blue)
+                }
+                if (item.videoCount > 1) {
+                    Spacer(Modifier.width(4.dp))
+                    Tag("${item.videoCount}P", AppColors.Surface3)
+                }
+            }
+            Text(
+                item.shortName.ifBlank { item.title },
+                color = AppColors.TextSecondary,
+                fontSize = 12.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp)
+            )
+            if (item.actors.isNotEmpty()) {
+                Text(
+                    item.actors.joinToString(" / "),
+                    color = AppColors.TextSecondary.copy(alpha = 0.75f),
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp)
+                )
+            }
+            if (item.note.isNotBlank()) {
+                Text(
+                    "备注 · ${item.note}",
+                    color = AppColors.Primary.copy(alpha = 0.9f),
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp)
+                )
             }
         }
     }
@@ -287,7 +396,7 @@ fun PagedMediaContent(
     when {
         loading && items.isEmpty() -> {
             Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(color = AppColors.Primary)
             }
         }
         error.isNotBlank() && items.isEmpty() -> {
@@ -298,9 +407,12 @@ fun PagedMediaContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Text("加载失败：$error", color = MaterialTheme.colorScheme.error)
+                Text("加载失败：$error", color = AppColors.Danger)
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = onRetry) { Text("重试") }
+                Button(
+                    onClick = onRetry,
+                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.Primary, contentColor = AppColors.OnPrimary)
+                ) { Text("重试") }
             }
         }
         items.isEmpty() && !loading -> {
@@ -311,17 +423,24 @@ fun PagedMediaContent(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 header?.invoke()
+                Icon(
+                    Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = AppColors.TextSecondary.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(top = 48.dp).size(42.dp)
+                )
                 Text(
                     "没有找到影片",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 40.dp)
+                    color = AppColors.TextSecondary,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 10.dp)
                 )
             }
         }
         else -> {
             if (listMode) {
                 LazyColumn(
-                    contentPadding = PaddingValues(8.dp),
+                    contentPadding = PaddingValues(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = modifier.fillMaxSize()
                 ) {
@@ -333,21 +452,21 @@ fun PagedMediaContent(
                         item {
                             LaunchedEffect(page) { onLoadMore() }
                             Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = AppColors.Primary)
                             }
                         }
                     }
                 }
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    columns = GridCells.Fixed(3),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = modifier.fillMaxSize()
                 ) {
                     if (header != null) {
-                        item(span = { GridItemSpan(2) }) { header() }
+                        item(span = { GridItemSpan(3) }) { header() }
                     }
                     itemsIndexed(items, key = { _, it -> it.id * 1000 + it.status.hashCode() % 1000 }) { index, item ->
                         if (index >= items.size - 6 && page < pages && !loadingMore) {
@@ -356,9 +475,9 @@ fun PagedMediaContent(
                         MediaGridCard(item = item, onClick = { onOpen(item.id) })
                     }
                     if (loadingMore) {
-                        item(span = { GridItemSpan(2) }) {
+                        item(span = { GridItemSpan(3) }) {
                             Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = AppColors.Primary)
                             }
                         }
                     }
