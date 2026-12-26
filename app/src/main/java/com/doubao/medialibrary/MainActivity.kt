@@ -1,30 +1,50 @@
 package com.doubao.medialibrary
 
+import android.app.Activity
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LibraryBooks
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -51,15 +71,18 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MediaLibraryTheme(content: @Composable () -> Unit) {
     val colors = darkColorScheme(
-        primary = Color(0xFFE53935),
-        onPrimary = Color.White,
-        secondary = Color(0xFF58A6FF),
-        background = Color(0xFF101114),
-        surface = Color(0xFF17191D),
-        surfaceVariant = Color(0xFF23262C),
-        onBackground = Color(0xFFEDEDED),
-        onSurface = Color(0xFFEDEDED),
-        onSurfaceVariant = Color(0xFFB8BCC4)
+        primary = AppColors.Primary,
+        onPrimary = AppColors.OnPrimary,
+        secondary = AppColors.Primary,
+        onSecondary = AppColors.OnPrimary,
+        background = AppColors.Bg,
+        surface = AppColors.Surface,
+        surfaceVariant = AppColors.Surface2,
+        onBackground = AppColors.TextPrimary,
+        onSurface = AppColors.TextPrimary,
+        onSurfaceVariant = AppColors.TextSecondary,
+        outline = AppColors.Outline,
+        error = AppColors.Danger
     )
     MaterialTheme(colorScheme = colors, content = content)
 }
@@ -200,31 +223,68 @@ fun AppRoot() {
     }
 }
 
+private data class TabSpec(val label: String, val icon: ImageVector)
+
+private val HOME_TABS = listOf(
+    TabSpec("首页", Icons.Filled.Home),
+    TabSpec("发现", Icons.Filled.Explore),
+    TabSpec("更多", Icons.Filled.MoreHoriz),
+    TabSpec("设置", Icons.Filled.Settings)
+)
+
 @Composable
 private fun HomeScreen(nav: NavHostController, onLogout: () -> Unit) {
-    var tab by remember { mutableStateOf(0) }
+    val context = LocalContext.current
+    var tab by remember { mutableIntStateOf(0) }
+    var lastBackAt by remember { mutableStateOf(0L) }
+
+    BackHandler(enabled = tab != 0) { tab = 0 }
+    BackHandler(enabled = tab == 0) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastBackAt <= 2000) {
+            (context as? Activity)?.finish()
+        } else {
+            lastBackAt = now
+            Toast.makeText(context, "再按一次退出应用", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = AppColors.Bg,
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                NavigationBarItem(
-                    selected = tab == 0,
-                    onClick = { tab = 0 },
-                    icon = { Icon(Icons.Filled.LibraryBooks, contentDescription = null) },
-                    label = { Text("影视库") }
-                )
-                NavigationBarItem(
-                    selected = tab == 1,
-                    onClick = { tab = 1 },
-                    icon = { Icon(Icons.Filled.MoreHoriz, contentDescription = null) },
-                    label = { Text("更多") }
-                )
-                NavigationBarItem(
-                    selected = tab == 2,
-                    onClick = { tab = 2 },
-                    icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-                    label = { Text("设置") }
-                )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(AppColors.Surface)
+                    .navigationBarsPadding()
+                    .height(58.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                HOME_TABS.forEachIndexed { index, spec ->
+                    val selected = tab == index
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .clickable { tab = index },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            spec.icon,
+                            contentDescription = spec.label,
+                            tint = if (selected) AppColors.Primary else AppColors.TextSecondary,
+                            modifier = Modifier.size(23.dp)
+                        )
+                        Text(
+                            spec.label,
+                            color = if (selected) AppColors.Primary else AppColors.TextSecondary,
+                            fontSize = 10.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                }
             }
         }
     ) { pad ->
@@ -239,7 +299,11 @@ private fun HomeScreen(nav: NavHostController, onLogout: () -> Unit) {
                 },
                 onOpenWishlist = { nav.navigate("wishlist") }
             )
-            1 -> MoreScreen(
+            1 -> DiscoverScreen(
+                modifier = m,
+                onNavigate = { route -> nav.navigate(route) }
+            )
+            2 -> MoreScreen(
                 modifier = m,
                 onNavigate = { route -> nav.navigate(route) }
             )
