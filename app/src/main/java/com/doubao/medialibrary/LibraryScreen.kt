@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -53,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -79,8 +82,28 @@ private val SORTS = listOf(
     "age_desc" to "演员年龄 ↓"
 )
 
+/** 影视库页面状态：放在 AppRoot 持有，进详情页/切底部 tab 再回来都不丢。 */
+class LibraryUiState {
+    var selectedLib by mutableStateOf("")
+    var query by mutableStateOf("")
+    var filter by mutableStateOf("")
+    var sort by mutableStateOf("mtime_desc")
+    var listMode by mutableStateOf(false)
+    var items by mutableStateOf<List<MediaSummary>>(emptyList())
+    var page by mutableStateOf(1)
+    var pages by mutableStateOf(1)
+    var total by mutableStateOf(0)
+    var deletedMatches by mutableStateOf<List<DeletedHistoryItem>>(emptyList())
+    var wishMatches by mutableStateOf<List<WishItem>>(emptyList())
+    var notFoundCode by mutableStateOf("")
+    var itemsKey by mutableStateOf("")
+}
+
 @Composable
 fun LibraryScreen(
+    state: LibraryUiState,
+    gridState: LazyGridState,
+    listState: LazyListState,
     modifier: Modifier = Modifier,
     onOpen: (Int) -> Unit,
     onLogout: () -> Unit,
@@ -90,19 +113,19 @@ fun LibraryScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var profile by remember { mutableStateOf<Profile?>(null) }
-    var selectedLib by remember { mutableStateOf("") }
-    var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf("") }
-    var sort by rememberSaveable { mutableStateOf("mtime_desc") }
-    var listMode by rememberSaveable { mutableStateOf(false) }
+    val selectedLib = state.selectedLib
+    val query = state.query
+    val filter = state.filter
+    val sort = state.sort
+    val listMode = state.listMode
+    val items = state.items
+    val page = state.page
+    val pages = state.pages
+    val total = state.total
+    val deletedMatches = state.deletedMatches
+    val wishMatches = state.wishMatches
+    val notFoundCode = state.notFoundCode
     var sortMenu by remember { mutableStateOf(false) }
-    var items by remember { mutableStateOf<List<MediaSummary>>(emptyList()) }
-    var page by remember { mutableStateOf(1) }
-    var pages by remember { mutableStateOf(1) }
-    var total by remember { mutableStateOf(0) }
-    var deletedMatches by remember { mutableStateOf<List<DeletedHistoryItem>>(emptyList()) }
-    var wishMatches by remember { mutableStateOf<List<WishItem>>(emptyList()) }
-    var notFoundCode by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -116,21 +139,38 @@ fun LibraryScreen(
         }
     }
 
-    LaunchedEffect(selectedLib, filter, query, sort, refreshTick) {
+    val reqKey = "$selectedLib|$filter|${query.trim()}|$sort"
+    LaunchedEffect(reqKey, refreshTick) {
         if (query.isNotBlank()) delay(350)
+        // 只有筛选条件真的变了才清空旧列表并回到顶部；从详情返回（同一个 key）保留列表和位置
+        val sameKey = state.itemsKey == reqKey
+        if (!sameKey) {
+            state.items = emptyList()
+            state.page = 1
+            state.pages = 1
+            state.total = 0
+            state.deletedMatches = emptyList()
+            state.wishMatches = emptyList()
+            state.notFoundCode = ""
+            try { gridState.scrollToItem(0) } catch (_: Exception) {}
+            try { listState.scrollToItem(0) } catch (_: Exception) {}
+        }
         loading = true
         error = ""
         try {
             val p = withContext(Dispatchers.IO) {
                 ApiClient.getLibrary(selectedLib, query.trim(), filter, 1, sort = sort)
             }
-            items = p.items
-            page = p.page
-            pages = p.pages
-            total = p.total
-            deletedMatches = p.deletedMatches
-            wishMatches = p.wishMatches
-            notFoundCode = p.notFoundCode
+            state.items = p.items
+            state.page = p.page
+            state.pages = p.pages
+            state.total = p.total
+            state.deletedMatches = p.deletedMatches
+            state.wishMatches = p.wishMatches
+            state.notFoundCode = p.notFoundCode
+            state.itemsKey = reqKey
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (e is ApiException && e.code == 401) {
                 onLogout()
@@ -148,12 +188,17 @@ fun LibraryScreen(
         scope.launch {
             try {
                 val p = withContext(Dispatchers.IO) {
-                    ApiClient.getLibrary(selectedLib, query.trim(), filter, page + 1, sort = sort)
+                    ApiClient.getLibrary(
+                        state.selectedLib, state.query.trim(), state.filter,
+                        state.page + 1, sort = state.sort
+                    )
                 }
-                items = items + p.items
-                page = p.page
-                pages = p.pages
-                total = p.total
+                state.items = state.items + p.items
+                state.page = p.page
+                state.pages = p.pages
+                state.total = p.total
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
             } finally {
                 loadingMore = false
@@ -207,7 +252,7 @@ fun LibraryScreen(
         // 搜索框
         BasicTextField(
             value = query,
-            onValueChange = { query = it },
+            onValueChange = { state.query = it },
             singleLine = true,
             textStyle = TextStyle(color = AppColors.TextPrimary, fontSize = 14.sp),
             cursorBrush = SolidColor(AppColors.Primary),
@@ -241,7 +286,7 @@ fun LibraryScreen(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .clickable { query = "" }
+                                .clickable { state.query = "" }
                                 .padding(horizontal = 4.dp, vertical = 2.dp)
                         )
                     }
@@ -255,14 +300,14 @@ fun LibraryScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item {
-                PillChip(text = "全部", selected = selectedLib.isEmpty(), onClick = { selectedLib = "" })
+                PillChip(text = "全部", selected = selectedLib.isEmpty(), onClick = { state.selectedLib = "" })
             }
             profile?.libraries?.forEach { lib ->
                 item {
                     PillChip(
                         text = "${lib.label} ${lib.count}",
                         selected = selectedLib == lib.id,
-                        onClick = { selectedLib = if (selectedLib == lib.id) "" else lib.id }
+                        onClick = { state.selectedLib = if (selectedLib == lib.id) "" else lib.id }
                     )
                 }
             }
@@ -280,7 +325,7 @@ fun LibraryScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             FILTERS.forEach { (key, label) ->
-                PillChip(text = label, selected = filter == key, onClick = { filter = key }, small = true)
+                PillChip(text = label, selected = filter == key, onClick = { state.filter = key }, small = true)
             }
         }
 
@@ -325,7 +370,7 @@ fun LibraryScreen(
                                 )
                             },
                             onClick = {
-                                sort = key
+                                state.sort = key
                                 sortMenu = false
                             }
                         )
@@ -338,7 +383,7 @@ fun LibraryScreen(
                     .size(32.dp)
                     .clip(RoundedCornerShape(9.dp))
                     .background(AppColors.Surface2)
-                    .clickable { listMode = !listMode },
+                    .clickable { state.listMode = !state.listMode },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -383,7 +428,7 @@ fun LibraryScreen(
                                         ApiClient.addWish(notFoundCode, "", emptyList(), "")
                                     }
                                     Toast.makeText(context, "已加入愿望单", Toast.LENGTH_SHORT).show()
-                                    notFoundCode = ""
+                                    state.notFoundCode = ""
                                 } catch (e: Exception) {
                                     Toast.makeText(context, e.message ?: "加入失败", Toast.LENGTH_SHORT).show()
                                 }
@@ -465,6 +510,8 @@ fun LibraryScreen(
             onRetry = { refreshTick++ },
             onLoadMore = { loadMore() },
             modifier = Modifier.weight(1f),
+            gridState = gridState,
+            listState = listState,
             header = header
         )
     }
