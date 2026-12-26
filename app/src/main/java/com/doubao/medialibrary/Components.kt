@@ -18,11 +18,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
@@ -95,7 +99,8 @@ fun Tag(text: String, bg: Color) {
 fun RemoteImage(
     url: String,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Crop
+    contentScale: ContentScale = ContentScale.Crop,
+    alignment: Alignment = Alignment.Center
 ) {
     val context = LocalContext.current
     if (url.isBlank()) return
@@ -107,18 +112,25 @@ fun RemoteImage(
             .build(),
         contentDescription = null,
         contentScale = contentScale,
+        alignment = alignment,
         modifier = modifier
     )
 }
 
 @Composable
-fun PosterBox(url: String, code: String, modifier: Modifier = Modifier, overlay: @Composable BoxScope.() -> Unit = {}) {
+fun PosterBox(
+    url: String,
+    code: String,
+    modifier: Modifier = Modifier,
+    imageAlignment: Alignment = Alignment.Center,
+    overlay: @Composable BoxScope.() -> Unit = {}
+) {
     Box(
         modifier = modifier
             .background(AppColors.Surface2)
     ) {
         if (url.isNotBlank()) {
-            RemoteImage(url = url, modifier = Modifier.fillMaxSize())
+            RemoteImage(url = url, modifier = Modifier.fillMaxSize(), alignment = imageAlignment)
         } else {
             Text(
                 code.ifBlank { "无封面" },
@@ -191,7 +203,9 @@ fun MediaGridCard(item: MediaSummary, onClick: () -> Unit, posterRadius: Dp = 10
             PosterBox(
                 url = item.posterUrl,
                 code = item.code,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                // 横图兜底时靠右裁切，和网页端 object-position: 100% 50% 一致
+                imageAlignment = Alignment.CenterRight
             ) {
                 // 底部渐变，保证角标可读
                 Box(
@@ -301,7 +315,8 @@ fun MediaRow(item: MediaSummary, onClick: () -> Unit) {
             modifier = Modifier
                 .width(62.dp)
                 .height(90.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(8.dp)),
+            imageAlignment = Alignment.CenterRight
         ) {
             if (item.ltxUpdate) {
                 Text(
@@ -391,6 +406,8 @@ fun PagedMediaContent(
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     modifier: Modifier = Modifier,
+    gridState: LazyGridState = rememberLazyGridState(),
+    listState: LazyListState = rememberLazyListState(),
     header: (@Composable () -> Unit)? = null
 ) {
     when {
@@ -440,6 +457,7 @@ fun PagedMediaContent(
         else -> {
             if (listMode) {
                 LazyColumn(
+                    state = listState,
                     contentPadding = PaddingValues(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = modifier.fillMaxSize()
@@ -459,6 +477,7 @@ fun PagedMediaContent(
                 }
             } else {
                 LazyVerticalGrid(
+                    state = gridState,
                     columns = GridCells.Fixed(3),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(9.dp),
