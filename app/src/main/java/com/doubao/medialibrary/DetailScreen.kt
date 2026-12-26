@@ -1,7 +1,13 @@
 package com.doubao.medialibrary
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,18 +25,30 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -38,6 +56,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,41 +68,72 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-fun formatSize(bytes: Long): String {
-    if (bytes <= 0) return ""
-    val kb = bytes / 1024.0
-    val mb = kb / 1024.0
-    val gb = mb / 1024.0
-    return when {
-        gb >= 1 -> String.format("%.2f GB", gb)
-        mb >= 1 -> String.format("%.0f MB", mb)
-        else -> String.format("%.0f KB", kb)
+private fun copyToClipboard(context: Context, label: String, text: String) {
+    try {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText(label, text))
+        Toast.makeText(context, "已复制$label", Toast.LENGTH_SHORT).show()
+    } catch (e: Exception) {
+        Toast.makeText(context, "复制失败：${e.message}", Toast.LENGTH_SHORT).show()
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DetailScreen(mediaId: Int, onBack: () -> Unit) {
+fun DetailScreen(
+    mediaId: Int,
+    onBack: () -> Unit,
+    onOpenMedia: (Int) -> Unit = {},
+    onOpenActor: (String) -> Unit = {},
+    onOpenGenre: (String) -> Unit = {}
+) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var detail by remember { mutableStateOf<MediaDetail?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var tick by remember { mutableStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+
+    var showNoteDialog by remember { mutableStateOf(false) }
+    var noteDraft by remember { mutableStateOf("") }
+    var showGenresDialog by remember { mutableStateOf(false) }
+    var genresDraft by remember { mutableStateOf("") }
+    var showPlaylistDialog by remember { mutableStateOf(false) }
+    var playlistChecks by remember { mutableStateOf<Map<Int, Boolean>>(emptyMap()) }
+
+    fun reload() { tick++ }
 
     LaunchedEffect(mediaId, tick) {
-        loading = true
+        loading = detail == null
         error = ""
         try {
-            detail = withContext(Dispatchers.IO) { ApiClient.getMedia(mediaId) }
+            val d = withContext(Dispatchers.IO) { ApiClient.getMedia(mediaId) }
+            detail = d
         } catch (e: Exception) {
             error = e.message ?: "加载失败"
         } finally {
             loading = false
+        }
+    }
+
+    fun runAction(successMsg: String, block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { block() }
+                Toast.makeText(context, successMsg, Toast.LENGTH_SHORT).show()
+                tick++
+            } catch (e: Exception) {
+                Toast.makeText(context, e.message ?: "操作失败", Toast.LENGTH_LONG).show()
+            } finally {
+                busy = false
+            }
         }
     }
 
@@ -116,9 +166,10 @@ fun DetailScreen(mediaId: Int, onBack: () -> Unit) {
                 .padding(pad)
                 .fillMaxSize()
         ) {
+            val d = detail
             when {
-                loading && detail == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                error.isNotBlank() && detail == null -> Column(
+                loading && d == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                error.isNotBlank() && d == null -> Column(
                     Modifier.align(Alignment.Center),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -126,8 +177,7 @@ fun DetailScreen(mediaId: Int, onBack: () -> Unit) {
                     Spacer(Modifier.height(10.dp))
                     Button(onClick = { tick++ }) { Text("重试") }
                 }
-                detail != null -> {
-                    val d = detail!!
+                d != null -> {
                     Column(
                         Modifier
                             .fillMaxSize()
@@ -141,16 +191,7 @@ fun DetailScreen(mediaId: Int, onBack: () -> Unit) {
                                     .aspectRatio(16f / 9f)
                                     .background(Color(0xFF1B1D22))
                             ) {
-                                AsyncImage(
-                                    model = ImageRequest.Builder(context)
-                                        .data(ApiClient.absolute(img))
-                                        .addHeader("Cookie", ApiClient.cookie)
-                                        .crossfade(true)
-                                        .build(),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
+                                RemoteImage(url = img, modifier = Modifier.fillMaxSize())
                                 Box(
                                     Modifier
                                         .fillMaxWidth()
@@ -172,7 +213,10 @@ fun DetailScreen(mediaId: Int, onBack: () -> Unit) {
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(Modifier.height(6.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.horizontalScroll(rememberScrollState())
+                            ) {
                                 Tag(d.libLabel.ifBlank { d.libId }, Color(0xFF3A3F47))
                                 if (d.code.isNotBlank()) {
                                     Spacer(Modifier.width(6.dp))
@@ -185,6 +229,87 @@ fun DetailScreen(mediaId: Int, onBack: () -> Unit) {
                                 if (d.hasSubtitle) {
                                     Spacer(Modifier.width(6.dp))
                                     Tag("有字幕", Color(0xFF1565C0))
+                                }
+                                if (d.ltxUpdate) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Tag("可更新LTX", Color(0xFF16A34A))
+                                }
+                            }
+
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val isFav = d.status == "favorite"
+                                OutlinedButton(
+                                    onClick = {
+                                        val target = if (isFav) null else "favorite"
+                                        runAction(if (isFav) "已取消收藏" else "已收藏") {
+                                            ApiClient.setStatus(d.name, target)
+                                        }
+                                    },
+                                    enabled = !busy,
+                                    contentPadding = { androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp) }
+                                ) {
+                                    Icon(
+                                        if (isFav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                        contentDescription = null,
+                                        tint = if (isFav) Color(0xFFFF6B6B) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (isFav) "已收藏" else "收藏", fontSize = 12.sp)
+                                }
+                                val isDel = d.status == "deleted"
+                                OutlinedButton(
+                                    onClick = {
+                                        val target = if (isDel) null else "deleted"
+                                        runAction(if (isDel) "已取消待删除标记" else "已标记为待删除") {
+                                            ApiClient.setStatus(d.name, target)
+                                        }
+                                    },
+                                    enabled = !busy,
+                                    contentPadding = { androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp) }
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Delete,
+                                        contentDescription = null,
+                                        tint = if (isDel) Color(0xFFFFB74D) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (isDel) "待删除" else "标记删除", fontSize = 12.sp)
+                                }
+                            }
+
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        playlistChecks = d.playlists.associate { it.id to it.checked }
+                                        showPlaylistDialog = true
+                                    },
+                                    enabled = !busy,
+                                    contentPadding = { androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp) }
+                                ) {
+                                    Icon(Icons.Filled.PlaylistAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("加入片单", fontSize = 12.sp)
+                                }
+                                val inPl = d.playlists.filter { it.checked }
+                                if (inPl.isNotEmpty()) {
+                                    Text(
+                                        "已在：" + inPl.joinToString("、") { it.name },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
                             }
 
@@ -203,31 +328,93 @@ fun DetailScreen(mediaId: Int, onBack: () -> Unit) {
                                 }
                             }
 
-                            if (d.actors.isNotEmpty()) {
-                                Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(10.dp))
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(Modifier.padding(10.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            "备注",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(onClick = {
+                                            noteDraft = d.note
+                                            showNoteDialog = true
+                                        }) {
+                                            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Spacer(Modifier.width(2.dp))
+                                            Text("编辑", fontSize = 12.sp)
+                                        }
+                                    }
+                                    Text(
+                                        d.note.ifBlank { "暂无备注" },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (d.note.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+
+                            Spacer(Modifier.height(8.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    d.actors.joinToString(" / ") { a ->
-                                        if (a.role.isNotBlank()) "${a.name}（${a.role}）" else a.name
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    "标签",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
                                 )
+                                TextButton(onClick = {
+                                    genresDraft = d.genres.joinToString("、")
+                                    showGenresDialog = true
+                                }) {
+                                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(2.dp))
+                                    Text("编辑标签", fontSize = 12.sp)
+                                }
                             }
                             if (d.genres.isNotEmpty()) {
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    d.genres.joinToString(" · "),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.secondary
-                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                                ) {
+                                    d.genres.forEach { g ->
+                                        Text(
+                                            g,
+                                            color = MaterialTheme.colorScheme.secondary,
+                                            fontSize = 12.sp,
+                                            modifier = Modifier
+                                                .background(Color(0xFF1E2A3A), RoundedCornerShape(12.dp))
+                                                .clickable { onOpenGenre(g) }
+                                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                Text("暂无标签", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            if (d.note.isNotBlank()) {
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    d.note,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+
+                            if (d.actors.isNotEmpty()) {
+                                Spacer(Modifier.height(10.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                                ) {
+                                    d.actors.forEach { a ->
+                                        Text(
+                                            a.name + if (a.role.isNotBlank()) "（${a.role}）" else "",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.secondary,
+                                            modifier = Modifier
+                                                .background(Color(0xFF1E2A3A), RoundedCornerShape(12.dp))
+                                                .clickable { onOpenActor(a.name) }
+                                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
                             }
 
                             Spacer(Modifier.height(16.dp))
@@ -312,6 +499,34 @@ fun DetailScreen(mediaId: Int, onBack: () -> Unit) {
                                             Spacer(Modifier.width(4.dp))
                                             Text("播放")
                                         }
+                                        Spacer(Modifier.height(6.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    copyToClipboard(context, "视频地址", ApiClient.absolute(v.streamUrl))
+                                                },
+                                                contentPadding = { androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp) },
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("复制视频地址", fontSize = 12.sp)
+                                            }
+                                            val subUrl = v.subtitle?.srtUrl ?: d.subtitles.firstOrNull()?.srtUrl
+                                            if (subUrl != null && d.subtitles.isNotEmpty()) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        copyToClipboard(context, "字幕地址", ApiClient.absolute(subUrl))
+                                                    },
+                                                    contentPadding = { androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp) },
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Icon(Icons.Filled.Subtitles, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("复制字幕地址", fontSize = 12.sp)
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -325,12 +540,25 @@ fun DetailScreen(mediaId: Int, onBack: () -> Unit) {
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 d.subtitles.forEach { s ->
-                                    Text(
-                                        "• ${s.name}" + (if (s.lang.isNotBlank()) "  [${s.lang}]" else ""),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(vertical = 1.dp)
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            "• ${s.name}" + (if (s.lang.isNotBlank()) "  [${s.lang}]" else ""),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        IconButton(
+                                            onClick = { copyToClipboard(context, "字幕地址", ApiClient.absolute(s.srtUrl)) },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(Icons.Filled.ContentCopy, contentDescription = "复制字幕地址", modifier = Modifier.size(16.dp))
+                                        }
+                                    }
                                 }
                             }
                             Spacer(Modifier.height(28.dp))
@@ -340,17 +568,109 @@ fun DetailScreen(mediaId: Int, onBack: () -> Unit) {
             }
         }
     }
-}
 
-@Composable
-private fun Tag(text: String, bg: Color) {
-    Text(
-        text,
-        color = Color.White,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier
-            .background(bg, RoundedCornerShape(4.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-    )
+    if (showNoteDialog) {
+        AlertDialog(
+            onDismissRequest = { showNoteDialog = false },
+            title = { Text("编辑备注") },
+            text = {
+                OutlinedTextField(
+                    value = noteDraft,
+                    onValueChange = { noteDraft = it },
+                    placeholder = { Text("写点备注…") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 3
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showNoteDialog = false
+                    val d = detail ?: return@TextButton
+                    runAction("备注已保存") { ApiClient.saveNote(d.name, noteDraft.trim()) }
+                }) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { showNoteDialog = false }) { Text("取消") } }
+        )
+    }
+
+    if (showGenresDialog) {
+        AlertDialog(
+            onDismissRequest = { showGenresDialog = false },
+            title = { Text("编辑标签") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = genresDraft,
+                        onValueChange = { genresDraft = it },
+                        placeholder = { Text("多个标签用顿号、逗号或空格分隔") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "会备份并改写该影片的 NFO 文件",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showGenresDialog = false
+                    val d = detail ?: return@TextButton
+                    val list = genresDraft.split(Regex("[,，、;；\\s]+"))
+                        .map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                    runAction("标签已保存") { ApiClient.saveGenres(d.name, list) }
+                }) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { showGenresDialog = false }) { Text("取消") } }
+        )
+    }
+
+    if (showPlaylistDialog) {
+        val d = detail
+        AlertDialog(
+            onDismissRequest = { showPlaylistDialog = false },
+            title = { Text("加入片单") },
+            text = {
+                if (d == null || d.playlists.isEmpty()) {
+                    Text("还没有片单，请先到「更多 → 我的片单」新建。")
+                } else {
+                    Column {
+                        d.playlists.forEach { p ->
+                            val checked = playlistChecks[p.id] ?: p.checked
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { playlistChecks = playlistChecks + (p.id to !checked) }
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { playlistChecks = playlistChecks + (p.id to it) }
+                                )
+                                Text(p.name)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showPlaylistDialog = false
+                    if (d == null) return@TextButton
+                    runAction("片单已更新") {
+                        d.playlists.forEach { p ->
+                            val want = playlistChecks[p.id] ?: p.checked
+                            if (want != p.checked) {
+                                if (want) ApiClient.addToPlaylist(p.id, d.name)
+                                else ApiClient.removeFromPlaylistByMedia(p.id, d.name)
+                            }
+                        }
+                    }
+                }) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { showPlaylistDialog = false }) { Text("取消") } }
+        )
+    }
 }
