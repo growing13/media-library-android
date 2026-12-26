@@ -205,7 +205,7 @@ fun MediaGridCard(item: MediaSummary, onClick: () -> Unit, posterRadius: Dp = 10
                 code = item.code,
                 modifier = Modifier.fillMaxSize(),
                 // 横图兜底时靠右裁切，和网页端 object-position: 100% 50% 一致
-                imageAlignment = Alignment(1f, 0.5f)
+                imageAlignment = Alignment.CenterEnd
             ) {
                 // 底部渐变，保证角标可读
                 Box(
@@ -316,7 +316,7 @@ fun MediaRow(item: MediaSummary, onClick: () -> Unit) {
                 .width(62.dp)
                 .height(90.dp)
                 .clip(RoundedCornerShape(8.dp)),
-            imageAlignment = Alignment(1f, 0.5f)
+            imageAlignment = Alignment.CenterEnd
         ) {
             if (item.ltxUpdate) {
                 Text(
