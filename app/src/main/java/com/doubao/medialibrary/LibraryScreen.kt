@@ -1,6 +1,8 @@
 package com.doubao.medialibrary
 
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -13,10 +15,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.GridView
@@ -24,21 +28,13 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.ViewList
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,8 +45,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,10 +59,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val FILTERS = listOf(
-    "" to "全部筛选",
+    "" to "全部",
     "has_sub" to "有字幕",
     "ltx" to "可更新LTX",
-    "favorite" to "我的收藏",
+    "favorite" to "收藏",
     "deleted" to "待删除",
     "note_yes" to "有备注",
     "note_no" to "无备注",
@@ -73,15 +71,14 @@ private val FILTERS = listOf(
 )
 
 private val SORTS = listOf(
-    "mtime_desc" to "添加时间 ↓",
-    "mtime_asc" to "添加时间 ↑",
+    "mtime_desc" to "最近添加",
+    "mtime_asc" to "最早添加",
     "date_desc" to "发行日期 ↓",
     "date_asc" to "发行日期 ↑",
     "age_asc" to "演员年龄 ↑",
     "age_desc" to "演员年龄 ↓"
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     modifier: Modifier = Modifier,
@@ -164,109 +161,168 @@ fun LibraryScreen(
         }
     }
 
-    Column(modifier.fillMaxSize()) {
-        TopAppBar(
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.surface,
-                titleContentColor = MaterialTheme.colorScheme.onSurface
-            ),
-            title = {
+    Column(modifier.fillMaxSize().background(AppColors.Bg)) {
+        // 顶部标题
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
                 Text(
-                    buildString {
-                        append("媒体库")
-                        profile?.let { append(" · ${it.total} 部") }
-                    },
-                    fontWeight = FontWeight.Bold
+                    "媒体库",
+                    color = AppColors.TextPrimary,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.ExtraBold
                 )
-            },
-            actions = {
-                IconButton(onClick = { refreshTick++ }) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "刷新")
-                }
-                IconButton(onClick = onLogout) {
-                    Icon(Icons.Filled.ExitToApp, contentDescription = "退出登录")
-                }
+                val sub = profile?.let { p ->
+                    "共 ${p.total} 部 · " + (if (p.mediaOnline) "媒体电脑在线" else "媒体电脑离线")
+                } ?: "加载中…"
+                Text(sub, color = AppColors.TextSecondary, fontSize = 11.5.sp)
             }
-        )
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(AppColors.Surface2)
+                    .clickable { refreshTick++ },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.Refresh, contentDescription = "刷新", tint = AppColors.TextSecondary, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(AppColors.Surface2)
+                    .clickable { onLogout() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.ExitToApp, contentDescription = "退出登录", tint = AppColors.TextSecondary, modifier = Modifier.size(20.dp))
+            }
+        }
 
-        OutlinedTextField(
+        // 搜索框
+        BasicTextField(
             value = query,
             onValueChange = { query = it },
             singleLine = true,
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotBlank()) {
-                    TextButton(onClick = { query = "" }) { Text("清除") }
-                }
-            },
-            placeholder = { Text("搜索番号、标题、演员、标签、备注…") },
+            textStyle = TextStyle(color = AppColors.TextPrimary, fontSize = 14.sp),
+            cursorBrush = SolidColor(AppColors.Primary),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            decorationBox = { inner ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(AppColors.Surface2)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = AppColors.TextSecondary, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.weight(1f)) {
+                        if (query.isEmpty()) {
+                            Text("搜索番号、标题、演员、标签、备注…", color = AppColors.TextSecondary, fontSize = 13.sp)
+                        }
+                        inner()
+                    }
+                    if (query.isNotEmpty()) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "清除",
+                            color = AppColors.Primary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { query = "" }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
         )
 
+        // 媒体分类
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item {
-                FilterChip(
-                    selected = selectedLib.isEmpty(),
-                    onClick = { selectedLib = "" },
-                    label = { Text("全部") }
-                )
+                PillChip(text = "全部", selected = selectedLib.isEmpty(), onClick = { selectedLib = "" })
             }
             profile?.libraries?.forEach { lib ->
                 item {
-                    FilterChip(
+                    PillChip(
+                        text = "${lib.label} ${lib.count}",
                         selected = selectedLib == lib.id,
-                        onClick = { selectedLib = if (selectedLib == lib.id) "" else lib.id },
-                        label = { Text("${lib.label} ${lib.count}") }
+                        onClick = { selectedLib = if (selectedLib == lib.id) "" else lib.id }
                     )
                 }
             }
         }
 
+        Spacer(Modifier.height(8.dp))
+
+        // 筛选
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             FILTERS.forEach { (key, label) ->
-                FilterChip(
-                    selected = filter == key,
-                    onClick = { filter = key },
-                    label = { Text(label, fontSize = 12.sp) }
-                )
+                PillChip(text = label, selected = filter == key, onClick = { filter = key }, small = true)
             }
         }
 
+        Spacer(Modifier.height(6.dp))
+
+        // 排序 / 视图 / 总数
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 2.dp),
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box {
-                OutlinedButton(onClick = { sortMenu = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
-                    Icon(Icons.Filled.Sort, contentDescription = null, modifier = Modifier.width(16.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(AppColors.Surface2)
+                        .clickable { sortMenu = true }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Sort, contentDescription = null, tint = AppColors.Primary, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(
                         SORTS.firstOrNull { it.first == sort }?.second ?: "排序",
+                        color = AppColors.TextPrimary,
                         fontSize = 12.sp
                     )
                 }
-                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                DropdownMenu(
+                    expanded = sortMenu,
+                    onDismissRequest = { sortMenu = false },
+                    containerColor = AppColors.Surface2
+                ) {
                     SORTS.forEach { (key, label) ->
                         DropdownMenuItem(
                             text = {
                                 Text(
                                     label,
+                                    fontSize = 13.sp,
                                     fontWeight = if (sort == key) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (sort == key) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    color = if (sort == key) AppColors.Primary else AppColors.TextPrimary
                                 )
                             },
                             onClick = {
@@ -278,113 +334,122 @@ fun LibraryScreen(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            IconButton(onClick = { listMode = !listMode }) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(AppColors.Surface2)
+                    .clickable { listMode = !listMode },
+                contentAlignment = Alignment.Center
+            ) {
                 Icon(
                     if (listMode) Icons.Filled.GridView else Icons.Filled.ViewList,
-                    contentDescription = if (listMode) "切换卡片视图" else "切换列表视图"
+                    contentDescription = if (listMode) "切换海报墙" else "切换列表视图",
+                    tint = AppColors.TextSecondary,
+                    modifier = Modifier.size(17.dp)
                 )
             }
             Spacer(Modifier.weight(1f))
             Text(
                 "共 $total 部",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = AppColors.TextSecondary,
+                fontSize = 12.sp
             )
         }
 
         val header: @Composable () -> Unit = {
             Column(Modifier.fillMaxWidth()) {
                 if (notFoundCode.isNotBlank()) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF3A2A12)),
-                        shape = RoundedCornerShape(8.dp),
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AppColors.Primary.copy(alpha = 0.12f))
+                            .border(1.dp, AppColors.Primary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            Modifier.padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "未收录：$notFoundCode",
-                                color = Color(0xFFFFD54F),
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(onClick = {
-                                scope.launch {
-                                    try {
-                                        withContext(Dispatchers.IO) {
-                                            ApiClient.addWish(notFoundCode, "", emptyList(), "")
-                                        }
-                                        Toast.makeText(context, "已加入愿望单", Toast.LENGTH_SHORT).show()
-                                        notFoundCode = ""
-                                    } catch (e: Exception) {
-                                        Toast.makeText(context, e.message ?: "加入失败", Toast.LENGTH_SHORT).show()
+                        Text(
+                            "库里没有：$notFoundCode",
+                            color = AppColors.Primary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = {
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        ApiClient.addWish(notFoundCode, "", emptyList(), "")
                                     }
+                                    Toast.makeText(context, "已加入愿望单", Toast.LENGTH_SHORT).show()
+                                    notFoundCode = ""
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, e.message ?: "加入失败", Toast.LENGTH_SHORT).show()
                                 }
-                            }) { Text("加入愿望单") }
-                        }
+                            }
+                        }) { Text("加入愿望单", color = AppColors.Primary, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
                 if (deletedMatches.isNotEmpty()) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        shape = RoundedCornerShape(8.dp),
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AppColors.Surface2)
                             .clickable { onOpenDeletedHistory(query.trim()) }
+                            .padding(12.dp)
                     ) {
-                        Column(Modifier.padding(10.dp)) {
+                        Text(
+                            "已删除台账中有 ${deletedMatches.size} 条匹配 · 点击查看",
+                            color = AppColors.Primary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.5.sp
+                        )
+                        deletedMatches.take(3).forEach { d ->
                             Text(
-                                "已删除台账中有 ${deletedMatches.size} 条匹配（点击查看）",
-                                color = MaterialTheme.colorScheme.secondary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
+                                "${d.code.ifBlank { d.num }}  ${d.title.ifBlank { d.folderName }}",
+                                color = AppColors.TextSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 2.dp)
                             )
-                            deletedMatches.take(3).forEach { d ->
-                                Text(
-                                    "${d.code.ifBlank { d.num }}  ${d.title.ifBlank { d.folderName }}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 2.dp)
-                                )
-                            }
                         }
                     }
                 }
                 if (wishMatches.isNotEmpty()) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        shape = RoundedCornerShape(8.dp),
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AppColors.Surface2)
                             .clickable { onOpenWishlist() }
+                            .padding(12.dp)
                     ) {
-                        Column(Modifier.padding(10.dp)) {
+                        Text(
+                            "愿望单中有 ${wishMatches.size} 条匹配 · 点击查看",
+                            color = AppColors.Blue,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.5.sp
+                        )
+                        wishMatches.take(3).forEach { w ->
                             Text(
-                                "愿望单中有 ${wishMatches.size} 条匹配（点击查看）",
-                                color = MaterialTheme.colorScheme.secondary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
+                                "${w.code.ifBlank { w.title }}  ${w.title}",
+                                color = AppColors.TextSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 2.dp)
                             )
-                            wishMatches.take(3).forEach { w ->
-                                Text(
-                                    "${w.code.ifBlank { w.title }}  ${w.title}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 2.dp)
-                                )
-                            }
                         }
                     }
+                }
+                if (notFoundCode.isNotBlank() || deletedMatches.isNotEmpty() || wishMatches.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
                 }
             }
         }
