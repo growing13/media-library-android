@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,18 +101,31 @@ fun AppRoot() {
         return
     }
     val nav = rememberNavController()
-    // 影视库筛选/列表/滚动状态提升到 AppRoot：进详情页或切底部 tab 再回来都不丢
+    // 底部 tab 和两个列表页的状态都提升到 AppRoot：进详情页、切 tab 再回来都不丢
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     val libraryState = remember { LibraryUiState() }
     val libraryGridState = rememberLazyGridState()
     val libraryListState = rememberLazyListState()
+    val searchState = remember { LibraryUiState() }
+    val searchGridState = rememberLazyGridState()
+    val searchListState = rememberLazyListState()
+    var searchAutoFocus by remember { mutableStateOf(false) }
     val open: (Int) -> Unit = { id -> nav.navigate("detail/$id") }
     NavHost(navController = nav, startDestination = "home") {
         composable("home") {
             HomeScreen(
                 nav = nav,
+                tab = tab,
+                onTabChange = { tab = it },
+                onRequestSearchFocus = { searchAutoFocus = true },
                 libraryState = libraryState,
                 libraryGridState = libraryGridState,
                 libraryListState = libraryListState,
+                searchState = searchState,
+                searchGridState = searchGridState,
+                searchListState = searchListState,
+                searchAutoFocus = searchAutoFocus,
+                onSearchAutoFocusConsumed = { searchAutoFocus = false },
                 onLogout = {
                     ApiClient.logout(nav.context)
                     loggedIn = false
@@ -238,6 +253,7 @@ private data class TabSpec(val label: String, val icon: ImageVector)
 
 private val HOME_TABS = listOf(
     TabSpec("首页", Icons.Filled.Home),
+    TabSpec("搜索", Icons.Filled.Search),
     TabSpec("发现", Icons.Filled.Explore),
     TabSpec("更多", Icons.Filled.MoreHoriz),
     TabSpec("设置", Icons.Filled.Settings)
@@ -246,16 +262,23 @@ private val HOME_TABS = listOf(
 @Composable
 private fun HomeScreen(
     nav: NavHostController,
+    tab: Int,
+    onTabChange: (Int) -> Unit,
+    onRequestSearchFocus: () -> Unit,
     libraryState: LibraryUiState,
     libraryGridState: LazyGridState,
     libraryListState: LazyListState,
+    searchState: LibraryUiState,
+    searchGridState: LazyGridState,
+    searchListState: LazyListState,
+    searchAutoFocus: Boolean,
+    onSearchAutoFocusConsumed: () -> Unit,
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
-    var tab by remember { mutableIntStateOf(0) }
     var lastBackAt by remember { mutableStateOf(0L) }
 
-    BackHandler(enabled = tab != 0) { tab = 0 }
+    BackHandler(enabled = tab != 0) { onTabChange(0) }
     BackHandler(enabled = tab == 0) {
         val now = SystemClock.elapsedRealtime()
         if (now - lastBackAt <= 2000) {
@@ -283,7 +306,10 @@ private fun HomeScreen(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxSize()
-                            .clickable { tab = index },
+                            .clickable {
+                                if (index == 1 && tab != 1) onRequestSearchFocus()
+                                onTabChange(index)
+                            },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
@@ -319,11 +345,25 @@ private fun HomeScreen(
                 },
                 onOpenWishlist = { nav.navigate("wishlist") }
             )
-            1 -> DiscoverScreen(
+            1 -> SearchScreen(
+                state = searchState,
+                gridState = searchGridState,
+                listState = searchListState,
+                modifier = m,
+                autoFocus = searchAutoFocus,
+                onAutoFocusConsumed = onSearchAutoFocusConsumed,
+                onOpen = { id -> nav.navigate("detail/$id") },
+                onLogout = onLogout,
+                onOpenDeletedHistory = { q ->
+                    nav.navigate("deleted_history?q=${Uri.encode(q)}")
+                },
+                onOpenWishlist = { nav.navigate("wishlist") }
+            )
+            2 -> DiscoverScreen(
                 modifier = m,
                 onNavigate = { route -> nav.navigate(route) }
             )
-            2 -> MoreScreen(
+            3 -> MoreScreen(
                 modifier = m,
                 onNavigate = { route -> nav.navigate(route) }
             )
