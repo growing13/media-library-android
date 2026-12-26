@@ -250,7 +250,7 @@ fun DetailScreen(
                                         }
                                     },
                                     enabled = !busy,
-                                    contentPadding = { androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp) }
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
                                 ) {
                                     Icon(
                                         if (isFav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
@@ -270,7 +270,7 @@ fun DetailScreen(
                                         }
                                     },
                                     enabled = !busy,
-                                    contentPadding = { androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp) }
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
                                 ) {
                                     Icon(
                                         Icons.Filled.Delete,
@@ -294,7 +294,7 @@ fun DetailScreen(
                                         showPlaylistDialog = true
                                     },
                                     enabled = !busy,
-                                    contentPadding = { androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp) }
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
                                 ) {
                                     Icon(Icons.Filled.PlaylistAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
@@ -505,7 +505,7 @@ fun DetailScreen(
                                                 onClick = {
                                                     copyToClipboard(context, "视频地址", ApiClient.absolute(v.streamUrl))
                                                 },
-                                                contentPadding = { androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp) },
+                                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -518,7 +518,7 @@ fun DetailScreen(
                                                     onClick = {
                                                         copyToClipboard(context, "字幕地址", ApiClient.absolute(subUrl))
                                                     },
-                                                    contentPadding = { androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp) },
+                                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                                     modifier = Modifier.weight(1f)
                                                 ) {
                                                     Icon(Icons.Filled.Subtitles, contentDescription = null, modifier = Modifier.size(14.dp))
