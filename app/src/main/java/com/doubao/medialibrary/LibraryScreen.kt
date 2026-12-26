@@ -126,7 +126,8 @@ fun LibraryScreen(
     val wishMatches = state.wishMatches
     val notFoundCode = state.notFoundCode
     var sortMenu by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
+    // 首次进入还没有列表数据时直接显示加载圈，避免先闪一下“没有找到影片”
+    var loading by remember { mutableStateOf(state.items.isEmpty()) }
     var loadingMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var refreshTick by remember { mutableStateOf(0) }
@@ -152,8 +153,6 @@ fun LibraryScreen(
             state.deletedMatches = emptyList()
             state.wishMatches = emptyList()
             state.notFoundCode = ""
-            try { gridState.scrollToItem(0) } catch (_: Exception) {}
-            try { listState.scrollToItem(0) } catch (_: Exception) {}
         }
         loading = true
         error = ""
@@ -169,6 +168,18 @@ fun LibraryScreen(
             state.wishMatches = p.wishMatches
             state.notFoundCode = p.notFoundCode
             state.itemsKey = reqKey
+            // 新筛选的结果回来后回到顶部。放到独立 scope 里执行：
+            // 不能在 LaunchedEffect 里直接 await scrollToItem——首次进入时列表还没挂载，会一直挂起导致请求都发不出去。
+            if (!sameKey && p.items.isNotEmpty()) {
+                scope.launch {
+                    try {
+                        if (state.listMode) listState.scrollToItem(0) else gridState.scrollToItem(0)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                    }
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
