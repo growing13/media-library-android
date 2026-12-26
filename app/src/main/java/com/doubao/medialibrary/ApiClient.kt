@@ -196,6 +196,23 @@ data class PlaylistFilm(
 
 data class RandomResult(val total: Int, val items: List<MediaSummary>)
 
+data class SubSearchItem(
+    val id: String,
+    val name: String,
+    val fileName: String,
+    val lang: String,
+    val ext: String
+)
+
+data class SubPreview(
+    val name: String,
+    val ext: String,
+    val lang: String,
+    val encoding: String,
+    val size: Long,
+    val text: String
+)
+
 object ApiClient {
     private const val PREFS = "media_library_prefs"
     private const val KEY_BASE = "base_url"
@@ -776,15 +793,20 @@ object ApiClient {
         } catch (e: IOException) {
             throw ApiException(-1, "下载失败：${e.message ?: "网络错误"}")
         }
-        return saveToDownloads(context, filename, bytes)
+        return saveToDownloads(context, filename, bytes, "text/csv")
     }
 
-    private fun saveToDownloads(context: Context, filename: String, bytes: ByteArray): String {
+    /** 保存任意文本文件到手机「下载」目录，返回保存位置描述。 */
+    fun saveTextToDownloads(context: Context, filename: String, text: String, mime: String = "text/plain"): String {
+        return saveToDownloads(context, filename, text.toByteArray(Charsets.UTF_8), mime)
+    }
+
+    private fun saveToDownloads(context: Context, filename: String, bytes: ByteArray, mime: String = "text/csv"): String {
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, filename)
-                    put(MediaStore.Downloads.MIME_TYPE, "text/csv")
+                    put(MediaStore.Downloads.MIME_TYPE, mime)
                     put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
                     put(MediaStore.Downloads.IS_PENDING, 1)
                 }
@@ -808,6 +830,52 @@ object ApiClient {
         } catch (e: Exception) {
             throw ApiException(-1, "保存文件失败：${e.message}")
         }
+    }
+
+    // ---------- 字幕搜索 / 预览 / 保存（NAS 后端代理迅雷字幕源） ----------
+
+    fun searchSubtitles(code: String): List<SubSearchItem> {
+        val j = request("GET", "/api/app/subtitle/search?code=" + qenc(code.trim()))
+        val out = mutableListOf<SubSearchItem>()
+        j.optJSONArray("items")?.let { a ->
+            for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                val id = o.optString("id")
+                if (id.isBlank()) continue
+                out.add(
+                    SubSearchItem(
+                        id = id,
+                        name = o.optString("name"),
+                        fileName = o.optString("file_name", o.optString("name")),
+                        lang = o.optString("lang"),
+                        ext = o.optString("ext")
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    fun previewSubtitle(id: String): SubPreview {
+        val j = request("GET", "/api/app/subtitle/preview?id=" + qenc(id))
+        return SubPreview(
+            name = j.optString("name"),
+            ext = j.optString("ext"),
+            lang = j.optString("lang"),
+            encoding = j.optString("encoding"),
+            size = j.optLong("size", 0L),
+            text = j.optString("text")
+        )
+    }
+
+    fun saveSubtitleToLibrary(mediaId: Int, id: String, videoIndex: Int): JSONObject {
+        return post(
+            "/api/app/subtitle/save",
+            JSONObject()
+                .put("media_id", mediaId)
+                .put("id", id)
+                .put("video_index", videoIndex)
+        )
     }
 
     fun getJson(url: String): JSONObject = request("GET", url)
