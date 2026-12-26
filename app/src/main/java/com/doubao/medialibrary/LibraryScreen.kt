@@ -22,12 +22,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.DropdownMenu
@@ -48,9 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,7 +57,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val FILTERS = listOf(
+internal val FILTERS = listOf(
     "" to "全部",
     "has_sub" to "有字幕",
     "ltx" to "可更新LTX",
@@ -73,7 +69,7 @@ private val FILTERS = listOf(
     "missing_nfo" to "缺NFO"
 )
 
-private val SORTS = listOf(
+internal val SORTS = listOf(
     "mtime_desc" to "最近添加",
     "mtime_asc" to "最早添加",
     "date_desc" to "发行日期 ↓",
@@ -260,50 +256,7 @@ fun LibraryScreen(
             }
         }
 
-        // 搜索框
-        BasicTextField(
-            value = query,
-            onValueChange = { state.query = it },
-            singleLine = true,
-            textStyle = TextStyle(color = AppColors.TextPrimary, fontSize = 14.sp),
-            cursorBrush = SolidColor(AppColors.Primary),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            decorationBox = { inner ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(AppColors.Surface2)
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Filled.Search, contentDescription = null, tint = AppColors.TextSecondary, modifier = Modifier.size(19.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Box(Modifier.weight(1f)) {
-                        if (query.isEmpty()) {
-                            Text("搜索番号、标题、演员、标签、备注…", color = AppColors.TextSecondary, fontSize = 13.sp)
-                        }
-                        inner()
-                    }
-                    if (query.isNotEmpty()) {
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            "清除",
-                            color = AppColors.Primary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { state.query = "" }
-                                .padding(horizontal = 4.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-            }
-        )
+        Spacer(Modifier.height(6.dp))
 
         // 媒体分类
         LazyRow(
