@@ -20,6 +20,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
@@ -95,11 +99,18 @@ fun AppRoot() {
         return
     }
     val nav = rememberNavController()
+    // 影视库筛选/列表/滚动状态提升到 AppRoot：进详情页或切底部 tab 再回来都不丢
+    val libraryState = remember { LibraryUiState() }
+    val libraryGridState = rememberLazyGridState()
+    val libraryListState = rememberLazyListState()
     val open: (Int) -> Unit = { id -> nav.navigate("detail/$id") }
     NavHost(navController = nav, startDestination = "home") {
         composable("home") {
             HomeScreen(
                 nav = nav,
+                libraryState = libraryState,
+                libraryGridState = libraryGridState,
+                libraryListState = libraryListState,
                 onLogout = {
                     ApiClient.logout(nav.context)
                     loggedIn = false
@@ -233,7 +244,13 @@ private val HOME_TABS = listOf(
 )
 
 @Composable
-private fun HomeScreen(nav: NavHostController, onLogout: () -> Unit) {
+private fun HomeScreen(
+    nav: NavHostController,
+    libraryState: LibraryUiState,
+    libraryGridState: LazyGridState,
+    libraryListState: LazyListState,
+    onLogout: () -> Unit
+) {
     val context = LocalContext.current
     var tab by remember { mutableIntStateOf(0) }
     var lastBackAt by remember { mutableStateOf(0L) }
@@ -291,6 +308,9 @@ private fun HomeScreen(nav: NavHostController, onLogout: () -> Unit) {
         val m = Modifier.padding(pad)
         when (tab) {
             0 -> LibraryScreen(
+                state = libraryState,
+                gridState = libraryGridState,
+                listState = libraryListState,
                 modifier = m,
                 onOpen = { id -> nav.navigate("detail/$id") },
                 onLogout = onLogout,
