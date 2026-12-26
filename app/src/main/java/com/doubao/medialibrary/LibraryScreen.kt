@@ -312,8 +312,7 @@ fun LibraryScreen(
                 }
                 DropdownMenu(
                     expanded = sortMenu,
-                    onDismissRequest = { sortMenu = false },
-                    containerColor = AppColors.Surface2
+                    onDismissRequest = { sortMenu = false }
                 ) {
                     SORTS.forEach { (key, label) ->
                         DropdownMenuItem(
