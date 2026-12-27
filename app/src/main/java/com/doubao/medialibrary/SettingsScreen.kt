@@ -54,6 +54,9 @@ fun SettingsScreen(modifier: Modifier = Modifier, onLogout: () -> Unit) {
     var subtitleSize by remember { mutableStateOf(prefs.getFloat("subtitle_size", 18f)) }
     var subtitleTextColor by remember { mutableStateOf(SubtitleStylePrefs.getColor(prefs)) }
     var subtitleBgAlpha by remember { mutableStateOf(SubtitleStylePrefs.getBgAlpha(prefs)) }
+    var subtitleFontFamily by remember { mutableStateOf(SubtitleStylePrefs.getFont(prefs)) }
+    var subtitleFontWeight by remember { mutableStateOf(SubtitleStylePrefs.getWeight(prefs)) }
+    var subtitleEdgeMode by remember { mutableStateOf(SubtitleStylePrefs.getEdge(prefs)) }
 
     // 从播放器返回设置页时，同步播放器里刚改过的字幕样式
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -64,6 +67,9 @@ fun SettingsScreen(modifier: Modifier = Modifier, onLogout: () -> Unit) {
                 subtitleSize = prefs.getFloat("subtitle_size", 18f)
                 subtitleTextColor = SubtitleStylePrefs.getColor(prefs)
                 subtitleBgAlpha = SubtitleStylePrefs.getBgAlpha(prefs)
+                subtitleFontFamily = SubtitleStylePrefs.getFont(prefs)
+                subtitleFontWeight = SubtitleStylePrefs.getWeight(prefs)
+                subtitleEdgeMode = SubtitleStylePrefs.getEdge(prefs)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -170,6 +176,9 @@ fun SettingsScreen(modifier: Modifier = Modifier, onLogout: () -> Unit) {
             SubtitleStylePanel(
                 textColor = subtitleTextColor,
                 bgAlpha = subtitleBgAlpha,
+                fontFamilyKey = subtitleFontFamily,
+                fontWeight = subtitleFontWeight,
+                edgeMode = subtitleEdgeMode,
                 onChangeColor = {
                     subtitleTextColor = it
                     SubtitleStylePrefs.saveColor(prefs, it)
@@ -177,6 +186,18 @@ fun SettingsScreen(modifier: Modifier = Modifier, onLogout: () -> Unit) {
                 onChangeBgAlpha = {
                     subtitleBgAlpha = it
                     SubtitleStylePrefs.saveBgAlpha(prefs, it)
+                },
+                onChangeFontFamily = {
+                    subtitleFontFamily = it
+                    SubtitleStylePrefs.saveFont(prefs, it)
+                },
+                onChangeFontWeight = {
+                    subtitleFontWeight = it
+                    SubtitleStylePrefs.saveWeight(prefs, it)
+                },
+                onChangeEdgeMode = {
+                    subtitleEdgeMode = it
+                    SubtitleStylePrefs.saveEdge(prefs, it)
                 }
             )
         }
