@@ -2,7 +2,6 @@ package com.doubao.medialibrary
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
@@ -151,6 +150,9 @@ fun PlayerScreen(mediaId: Int, startIndex: Int, onBack: () -> Unit) {
     var subtitleSize by remember { mutableStateOf(prefs.getFloat("subtitle_size", 18f)) }
     var subtitleTextColor by remember { mutableStateOf(SubtitleStylePrefs.getColor(prefs)) }
     var subtitleBgAlpha by remember { mutableStateOf(SubtitleStylePrefs.getBgAlpha(prefs)) }
+    var subtitleFontFamily by remember { mutableStateOf(SubtitleStylePrefs.getFont(prefs)) }
+    var subtitleFontWeight by remember { mutableStateOf(SubtitleStylePrefs.getWeight(prefs)) }
+    var subtitleEdgeMode by remember { mutableStateOf(SubtitleStylePrefs.getEdge(prefs)) }
     val autoSubtitle = remember { prefs.getBoolean("auto_subtitle", true) }
     var prepared by remember { mutableStateOf(false) }
     var playerView by remember { mutableStateOf<PlayerView?>(null) }
@@ -402,21 +404,31 @@ fun PlayerScreen(mediaId: Int, startIndex: Int, onBack: () -> Unit) {
         }
     }
 
-    // 字幕字号 / 字体颜色 / 黑色底透明度
-    LaunchedEffect(subtitleSize, subtitleTextColor, subtitleBgAlpha, playerView) {
+    // 字幕字号 / 字体 / 字重 / 描边 / 颜色 / 黑色底透明度
+    LaunchedEffect(
+        subtitleSize, subtitleTextColor, subtitleBgAlpha,
+        subtitleFontFamily, subtitleFontWeight, subtitleEdgeMode, playerView
+    ) {
         try {
             val v = playerView?.subtitleView ?: return@LaunchedEffect
             v.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, subtitleSize)
             val alpha = subtitleBgAlpha.coerceIn(0, 100) * 255 / 100
             val bg = android.graphics.Color.argb(alpha, 0, 0, 0)
+            val edge = resolveSubtitleEdge(subtitleEdgeMode, subtitleBgAlpha)
+            val edgeType = when (edge) {
+                "outline" -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
+                "shadow" -> CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+                else -> CaptionStyleCompat.EDGE_TYPE_NONE
+            }
+            val edgeColor = if (edge == "none") android.graphics.Color.TRANSPARENT else android.graphics.Color.BLACK
             v.setStyle(
                 CaptionStyleCompat(
                     subtitleTextColor,
                     bg,
                     android.graphics.Color.TRANSPARENT,
-                    CaptionStyleCompat.EDGE_TYPE_OUTLINE,
-                    android.graphics.Color.BLACK,
-                    Typeface.DEFAULT_BOLD
+                    edgeType,
+                    edgeColor,
+                    buildSubtitleTypeface(subtitleFontFamily, subtitleFontWeight)
                 )
             )
         } catch (_: Exception) {
@@ -1051,6 +1063,9 @@ fun PlayerScreen(mediaId: Int, startIndex: Int, onBack: () -> Unit) {
                         SubtitleStylePanel(
                             textColor = subtitleTextColor,
                             bgAlpha = subtitleBgAlpha,
+                            fontFamilyKey = subtitleFontFamily,
+                            fontWeight = subtitleFontWeight,
+                            edgeMode = subtitleEdgeMode,
                             onChangeColor = {
                                 subtitleTextColor = it
                                 SubtitleStylePrefs.saveColor(prefs, it)
@@ -1058,6 +1073,18 @@ fun PlayerScreen(mediaId: Int, startIndex: Int, onBack: () -> Unit) {
                             onChangeBgAlpha = {
                                 subtitleBgAlpha = it
                                 SubtitleStylePrefs.saveBgAlpha(prefs, it)
+                            },
+                            onChangeFontFamily = {
+                                subtitleFontFamily = it
+                                SubtitleStylePrefs.saveFont(prefs, it)
+                            },
+                            onChangeFontWeight = {
+                                subtitleFontWeight = it
+                                SubtitleStylePrefs.saveWeight(prefs, it)
+                            },
+                            onChangeEdgeMode = {
+                                subtitleEdgeMode = it
+                                SubtitleStylePrefs.saveEdge(prefs, it)
                             }
                         )
                     }
