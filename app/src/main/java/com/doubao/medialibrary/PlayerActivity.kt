@@ -2,6 +2,7 @@ package com.doubao.medialibrary
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
@@ -16,6 +17,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +36,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Lock
@@ -83,6 +88,7 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -123,7 +129,15 @@ private fun speedLabel(v: Float): String {
     return if (v == v.toInt().toFloat()) String.format("%.1fx", v) else "${v}x"
 }
 
+private fun fmtSeekDelta(ms: Long): String {
+    val total = (ms.coerceAtLeast(0L) / 1000L).toInt()
+    val m = total / 60
+    val s = total % 60
+    return if (m > 0) "${m}分${s.toString().padStart(2, '0')}秒" else "${s}秒"
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(mediaId: Int, startIndex: Int, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -135,6 +149,8 @@ fun PlayerScreen(mediaId: Int, startIndex: Int, onBack: () -> Unit) {
     var playerError by remember { mutableStateOf("") }
     var subtitleOverride by remember { mutableStateOf<String?>(null) } // null=自动, ""=关闭, 其他=字幕名
     var subtitleSize by remember { mutableStateOf(prefs.getFloat("subtitle_size", 18f)) }
+    var subtitleTextColor by remember { mutableStateOf(SubtitleStylePrefs.getColor(prefs)) }
+    var subtitleBgAlpha by remember { mutableStateOf(SubtitleStylePrefs.getBgAlpha(prefs)) }
     val autoSubtitle = remember { prefs.getBoolean("auto_subtitle", true) }
     var prepared by remember { mutableStateOf(false) }
     var playerView by remember { mutableStateOf<PlayerView?>(null) }
@@ -157,6 +173,8 @@ fun PlayerScreen(mediaId: Int, startIndex: Int, onBack: () -> Unit) {
     var hintTick by remember { mutableStateOf(0) }
     var lastExitSwipeAt by remember { mutableStateOf(0L) }
     var lastBackAt by remember { mutableStateOf(0L) }
+    var seekPreviewMs by remember { mutableStateOf<Long?>(null) }
+    var seekDeltaMs by remember { mutableStateOf(0L) }
 
     fun showHint(msg: String) {
         hint = msg
@@ -384,10 +402,23 @@ fun PlayerScreen(mediaId: Int, startIndex: Int, onBack: () -> Unit) {
         }
     }
 
-    // 字幕字号
-    LaunchedEffect(subtitleSize, playerView) {
+    // 字幕字号 / 字体颜色 / 黑色底透明度
+    LaunchedEffect(subtitleSize, subtitleTextColor, subtitleBgAlpha, playerView) {
         try {
-            playerView?.subtitleView?.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, subtitleSize)
+            val v = playerView?.subtitleView ?: return@LaunchedEffect
+            v.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, subtitleSize)
+            val alpha = subtitleBgAlpha.coerceIn(0, 100) * 255 / 100
+            val bg = android.graphics.Color.argb(alpha, 0, 0, 0)
+            v.setStyle(
+                CaptionStyleCompat(
+                    subtitleTextColor,
+                    bg,
+                    android.graphics.Color.TRANSPARENT,
+                    CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                    android.graphics.Color.BLACK,
+                    Typeface.DEFAULT_BOLD
+                )
+            )
         } catch (_: Exception) {
         }
     }
@@ -436,6 +467,18 @@ fun PlayerScreen(mediaId: Int, startIndex: Int, onBack: () -> Unit) {
         }
     }
 
+    fun seekRelative(deltaMs: Long, label: String? = null) {
+        try {
+            val dur = exo.duration.takeIf { it > 0L } ?: durationMs
+            val raw = exo.currentPosition + deltaMs
+            val target = if (dur > 0L) raw.coerceIn(0L, (dur - 1000L).coerceAtLeast(0L)) else raw.coerceAtLeast(0L)
+            exo.seekTo(target)
+            if (label != null) showHint(label)
+        } catch (_: Exception) {
+        }
+        poke++
+    }
+
     BackHandler { attemptBack() }
 
     Box(
@@ -477,28 +520,112 @@ fun PlayerScreen(mediaId: Int, startIndex: Int, onBack: () -> Unit) {
                         })
                     }
                     .pointerInput(locked) {
-                        var startX = 0f
+                        val edgePx = 44.dp.toPx()
+                        var viewW = 0f
                         var total = 0f
+                        var isEdge = false
+                        var startPos = 0L
+                        var seekTarget: Long? = null
                         detectHorizontalDragGestures(
                             onDragStart = { off ->
-                                startX = off.x
+                                viewW = size.width.toFloat()
                                 total = 0f
+                                isEdge = locked || off.x <= edgePx || off.x >= viewW - edgePx
+                                startPos = try {
+                                    exo.currentPosition.coerceAtLeast(0L)
+                                } catch (_: Exception) {
+                                    0L
+                                }
+                                seekTarget = null
+                                seekPreviewMs = null
+                                seekDeltaMs = 0L
                             },
                             onHorizontalDrag = { change, dragAmount ->
                                 total += dragAmount
                                 change.consume()
+                                if (!isEdge && !locked && viewW > 0f) {
+                                    val dur = try {
+                                        exo.duration
+                                    } catch (_: Exception) {
+                                        0L
+                                    }
+                                    if (dur > 0L) {
+                                        // 横向滑过约一整屏宽度 ≈ 120 秒
+                                        val delta = ((total / viewW) * 120000f).toLong()
+                                        val target = (startPos + delta)
+                                            .coerceIn(0L, (dur - 1000L).coerceAtLeast(0L))
+                                        seekTarget = target
+                                        seekPreviewMs = target
+                                        seekDeltaMs = target - startPos
+                                    }
+                                }
                             },
                             onDragEnd = {
-                                val w = size.width.toFloat()
-                                val edge = 44.dp.toPx()
-                                val fromEdge = startX <= edge || startX >= w - edge
-                                if (fromEdge && abs(total) > 64.dp.toPx()) {
-                                    onExitGesture()
+                                if (isEdge) {
+                                    if (!locked && abs(total) > 64.dp.toPx()) {
+                                        onExitGesture()
+                                    }
+                                } else if (!locked && abs(total) > 24.dp.toPx()) {
+                                    val target = seekTarget
+                                    if (target != null) {
+                                        try {
+                                            exo.seekTo(target)
+                                        } catch (_: Exception) {
+                                        }
+                                        val delta = target - startPos
+                                        if (delta >= 0L) showHint("快进 ${fmtSeekDelta(delta)}")
+                                        else showHint("快退 ${fmtSeekDelta(-delta)}")
+                                        poke++
+                                    }
                                 }
+                                seekPreviewMs = null
+                                seekDeltaMs = 0L
+                            },
+                            onDragCancel = {
+                                seekPreviewMs = null
+                                seekDeltaMs = 0L
                             }
                         )
                     }
             )
+        }
+
+        // ================= 左右滑动快进/快退预览 =================
+        val previewTarget = seekPreviewMs
+        if (previewTarget != null && !locked && detail != null && loadError.isBlank()) {
+            val dlt = seekDeltaMs
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xDD000000))
+                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 24.dp, vertical = 16.dp)
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            if (dlt >= 0L) Icons.Filled.FastForward else Icons.Filled.FastRewind,
+                            contentDescription = null,
+                            tint = AppColors.Primary,
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (dlt >= 0L) "快进 +${fmtSeekDelta(dlt)}" else "快退 ${fmtSeekDelta(-dlt)}",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        "目标 ${fmtTime(previewTarget)} / ${fmtTime(durationMs)}",
+                        color = Color(0xFFB8C0CC),
+                        fontSize = 12.sp
+                    )
+                }
+            }
         }
 
         // ================= 顶部栏 =================
@@ -642,12 +769,11 @@ fun PlayerScreen(mediaId: Int, startIndex: Int, onBack: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        RoundLabeledIcon(Icons.Filled.FastRewind, "3分") {
+                            seekRelative(-180000L, "快退 3 分钟")
+                        }
                         RoundIcon(Icons.Filled.Replay10) {
-                            try {
-                                exo.seekTo((exo.currentPosition - 10000).coerceAtLeast(0L))
-                            } catch (_: Exception) {
-                            }
-                            poke++
+                            seekRelative(-10000L)
                         }
                         Box(
                             modifier = Modifier
@@ -671,11 +797,10 @@ fun PlayerScreen(mediaId: Int, startIndex: Int, onBack: () -> Unit) {
                             )
                         }
                         RoundIcon(Icons.Filled.Forward10) {
-                            try {
-                                exo.seekTo((exo.currentPosition + 10000).coerceAtMost((durationMs - 1000).coerceAtLeast(0L)))
-                            } catch (_: Exception) {
-                            }
-                            poke++
+                            seekRelative(10000L)
+                        }
+                        RoundLabeledIcon(Icons.Filled.FastForward, "3分") {
+                            seekRelative(180000L, "快进 3 分钟")
                         }
                         BottomPill(speedLabel(speed)) {
                             val idx = SPEEDS.indexOfFirst { abs(it - speed) < 0.01f }
@@ -853,6 +978,7 @@ fun PlayerScreen(mediaId: Int, startIndex: Int, onBack: () -> Unit) {
                 Column(
                     Modifier
                         .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 26.dp)
                 ) {
@@ -910,6 +1036,29 @@ fun PlayerScreen(mediaId: Int, startIndex: Int, onBack: () -> Unit) {
                                     prefs.edit().putFloat("subtitle_size", subtitleSize).apply()
                                 }
                                 .padding(horizontal = 11.dp, vertical = 6.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+
+                    // 字幕样式：字体颜色 / 黑色底透明度
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AppColors.Surface2)
+                            .padding(12.dp)
+                    ) {
+                        SubtitleStylePanel(
+                            textColor = subtitleTextColor,
+                            bgAlpha = subtitleBgAlpha,
+                            onChangeColor = {
+                                subtitleTextColor = it
+                                SubtitleStylePrefs.saveColor(prefs, it)
+                            },
+                            onChangeBgAlpha = {
+                                subtitleBgAlpha = it
+                                SubtitleStylePrefs.saveBgAlpha(prefs, it)
+                            }
                         )
                     }
                     Spacer(Modifier.height(10.dp))
@@ -1010,6 +1159,32 @@ private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, onC
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun RoundLabeledIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(Color(0x33FFFFFF))
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(15.dp))
+            Text(
+                label,
+                color = Color.White,
+                fontSize = 8.5.sp,
+                lineHeight = 9.5.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 
