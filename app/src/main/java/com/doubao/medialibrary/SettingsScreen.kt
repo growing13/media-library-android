@@ -22,6 +22,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +52,23 @@ fun SettingsScreen(modifier: Modifier = Modifier, onLogout: () -> Unit) {
     val prefs = remember { context.getSharedPreferences("player_prefs", android.content.Context.MODE_PRIVATE) }
     var autoSubtitle by remember { mutableStateOf(prefs.getBoolean("auto_subtitle", true)) }
     var subtitleSize by remember { mutableStateOf(prefs.getFloat("subtitle_size", 18f)) }
+    var subtitleTextColor by remember { mutableStateOf(SubtitleStylePrefs.getColor(prefs)) }
+    var subtitleBgAlpha by remember { mutableStateOf(SubtitleStylePrefs.getBgAlpha(prefs)) }
+
+    // 从播放器返回设置页时，同步播放器里刚改过的字幕样式
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                autoSubtitle = prefs.getBoolean("auto_subtitle", true)
+                subtitleSize = prefs.getFloat("subtitle_size", 18f)
+                subtitleTextColor = SubtitleStylePrefs.getColor(prefs)
+                subtitleBgAlpha = SubtitleStylePrefs.getBgAlpha(prefs)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(tick) {
         error = ""
@@ -145,6 +166,19 @@ fun SettingsScreen(modifier: Modifier = Modifier, onLogout: () -> Unit) {
                     prefs.edit().putFloat("subtitle_size", subtitleSize).apply()
                 }
             }
+            SettingDivider()
+            SubtitleStylePanel(
+                textColor = subtitleTextColor,
+                bgAlpha = subtitleBgAlpha,
+                onChangeColor = {
+                    subtitleTextColor = it
+                    SubtitleStylePrefs.saveColor(prefs, it)
+                },
+                onChangeBgAlpha = {
+                    subtitleBgAlpha = it
+                    SubtitleStylePrefs.saveBgAlpha(prefs, it)
+                }
+            )
         }
 
         SectionTitle("关于")
