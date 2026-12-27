@@ -2,7 +2,6 @@ package com.doubao.medialibrary
 
 import android.content.SharedPreferences
 import android.graphics.Typeface
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -123,21 +122,17 @@ private fun makeColor(r: Int, g: Int, b: Int) =
 
 /** 把字体选项和字重组合成 Media3 SubtitleView 可用的 Typeface。 */
 fun buildSubtitleTypeface(fontKey: String, weight: Int): Typeface {
-    val family = when (fontKey) {
-        "serif" -> "serif"
-        "monospace" -> "monospace"
-        "condensed" -> "sans-serif-condensed"
-        else -> "sans-serif"
-    }
     val w = weight.coerceIn(100, 900)
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        Typeface.create(family, w, false)
-    } else {
-        when {
-            w <= 300 -> Typeface.create(if (family == "sans-serif") "sans-serif-light" else family, Typeface.NORMAL)
-            w >= 600 -> Typeface.create(family, Typeface.BOLD)
-            w >= 500 -> Typeface.create(if (family == "sans-serif") "sans-serif-medium" else family, Typeface.NORMAL)
-            else -> Typeface.create(family, Typeface.NORMAL)
+    val bold = if (w >= 600) Typeface.BOLD else Typeface.NORMAL
+    return when (fontKey) {
+        "serif" -> Typeface.create("serif", bold)
+        "monospace" -> Typeface.create("monospace", bold)
+        "condensed" -> Typeface.create("sans-serif-condensed", bold)
+        else -> when {
+            w <= 300 -> Typeface.create("sans-serif-light", Typeface.NORMAL)
+            w >= 600 -> Typeface.create("sans-serif", Typeface.BOLD)
+            w >= 500 -> Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            else -> Typeface.create("sans-serif", Typeface.NORMAL)
         }
     }
 }
