@@ -1,6 +1,8 @@
 package com.doubao.medialibrary
 
 import android.content.SharedPreferences
+import android.graphics.Typeface
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,25 +38,46 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
-/** 字幕颜色 / 背景透明度设置，播放器面板和设置页共用同一套存储键。 */
+/** 字幕字体 / 字重 / 描边 / 颜色 / 背景透明度设置，播放器面板和设置页共用同一套存储键。 */
 object SubtitleStylePrefs {
     const val KEY_COLOR = "subtitle_text_color"
     const val KEY_BG_ALPHA = "subtitle_bg_alpha"
+    const val KEY_FONT = "subtitle_font_family"
+    const val KEY_WEIGHT = "subtitle_font_weight"
+    const val KEY_EDGE = "subtitle_edge_mode"
+
     const val DEFAULT_COLOR = -1 // 0xFFFFFFFF 不透明白色
     const val DEFAULT_BG_ALPHA = 100
+    const val DEFAULT_FONT = "default"
+    const val DEFAULT_WEIGHT = 400
+    const val DEFAULT_EDGE = "auto"
 
     fun getColor(prefs: SharedPreferences): Int = prefs.getInt(KEY_COLOR, DEFAULT_COLOR)
     fun getBgAlpha(prefs: SharedPreferences): Int = prefs.getInt(KEY_BG_ALPHA, DEFAULT_BG_ALPHA).coerceIn(0, 100)
+    fun getFont(prefs: SharedPreferences): String = prefs.getString(KEY_FONT, DEFAULT_FONT) ?: DEFAULT_FONT
+    fun getWeight(prefs: SharedPreferences): Int = prefs.getInt(KEY_WEIGHT, DEFAULT_WEIGHT).coerceIn(100, 900)
+    fun getEdge(prefs: SharedPreferences): String = prefs.getString(KEY_EDGE, DEFAULT_EDGE) ?: DEFAULT_EDGE
+
     fun saveColor(prefs: SharedPreferences, color: Int) {
         prefs.edit().putInt(KEY_COLOR, color).apply()
     }
     fun saveBgAlpha(prefs: SharedPreferences, alpha: Int) {
         prefs.edit().putInt(KEY_BG_ALPHA, alpha.coerceIn(0, 100)).apply()
+    }
+    fun saveFont(prefs: SharedPreferences, font: String) {
+        prefs.edit().putString(KEY_FONT, font).apply()
+    }
+    fun saveWeight(prefs: SharedPreferences, weight: Int) {
+        prefs.edit().putInt(KEY_WEIGHT, weight.coerceIn(100, 900)).apply()
+    }
+    fun saveEdge(prefs: SharedPreferences, edge: String) {
+        prefs.edit().putString(KEY_EDGE, edge).apply()
     }
 }
 
@@ -69,6 +92,27 @@ val SUBTITLE_PRESET_COLORS = listOf(
     0xFFFFCC80.toInt()  // 橙
 )
 
+val SUBTITLE_FONT_OPTIONS = listOf(
+    "default" to "系统默认",
+    "serif" to "衬线体",
+    "monospace" to "等宽体",
+    "condensed" to "紧凑体"
+)
+
+val SUBTITLE_WEIGHT_OPTIONS = listOf(
+    300 to "细",
+    400 to "常规",
+    500 to "中等",
+    700 to "粗"
+)
+
+val SUBTITLE_EDGE_OPTIONS = listOf(
+    "auto" to "自动",
+    "none" to "关闭",
+    "outline" to "描边",
+    "shadow" to "阴影"
+)
+
 private val BG_ALPHA_PRESETS = listOf(0, 25, 50, 75, 100)
 
 private fun colorRed(c: Int) = (c shr 16) and 0xFF
@@ -77,16 +121,72 @@ private fun colorBlue(c: Int) = c and 0xFF
 private fun makeColor(r: Int, g: Int, b: Int) =
     (0xFF shl 24) or ((r.coerceIn(0, 255)) shl 16) or ((g.coerceIn(0, 255)) shl 8) or b.coerceIn(0, 255)
 
+/** 把字体选项和字重组合成 Media3 SubtitleView 可用的 Typeface。 */
+fun buildSubtitleTypeface(fontKey: String, weight: Int): Typeface {
+    val family = when (fontKey) {
+        "serif" -> "serif"
+        "monospace" -> "monospace"
+        "condensed" -> "sans-serif-condensed"
+        else -> "sans-serif"
+    }
+    val w = weight.coerceIn(100, 900)
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        Typeface.create(family, w, false)
+    } else {
+        when {
+            w <= 300 -> Typeface.create(if (family == "sans-serif") "sans-serif-light" else family, Typeface.NORMAL)
+            w >= 600 -> Typeface.create(family, Typeface.BOLD)
+            w >= 500 -> Typeface.create(if (family == "sans-serif") "sans-serif-medium" else family, Typeface.NORMAL)
+            else -> Typeface.create(family, Typeface.NORMAL)
+        }
+    }
+}
+
+/** 计算实际描边模式：auto 在高不透明度黑底时关闭，透明度低时改用黑色阴影。 */
+fun resolveSubtitleEdge(edgeMode: String, bgAlpha: Int): String {
+    return when (edgeMode) {
+        "none", "outline", "shadow" -> edgeMode
+        else -> if (bgAlpha >= 70) "none" else "shadow"
+    }
+}
+
 @Composable
 fun SubtitleStylePanel(
     textColor: Int,
     bgAlpha: Int,
+    fontFamilyKey: String,
+    fontWeight: Int,
+    edgeMode: String,
     onChangeColor: (Int) -> Unit,
     onChangeBgAlpha: (Int) -> Unit,
+    onChangeFontFamily: (String) -> Unit,
+    onChangeFontWeight: (Int) -> Unit,
+    onChangeEdgeMode: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var customOpen by remember { mutableStateOf(false) }
     val alpha = bgAlpha.coerceIn(0, 100)
+    val previewFamily = when (fontFamilyKey) {
+        "serif" -> FontFamily.Serif
+        "monospace" -> FontFamily.Monospace
+        else -> FontFamily.SansSerif
+    }
+    val previewWeight = when (fontWeight) {
+        300 -> FontWeight.Light
+        500 -> FontWeight.Medium
+        700 -> FontWeight.Bold
+        else -> FontWeight.Normal
+    }
+    val resolvedEdge = resolveSubtitleEdge(edgeMode, alpha)
+    val previewShadow = if (resolvedEdge == "none") {
+        null
+    } else {
+        Shadow(
+            color = Color.Black,
+            offset = androidx.compose.ui.geometry.Offset(0f, 1f),
+            blurRadius = if (resolvedEdge == "outline") 3f else 6f
+        )
+    }
 
     Column(modifier.fillMaxWidth()) {
         // 实时预览
@@ -102,14 +202,9 @@ fun SubtitleStylePanel(
                 "字幕预览：夜色渐深，故事开始了",
                 color = Color(textColor),
                 fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                style = TextStyle(
-                    shadow = Shadow(
-                        color = Color.Black,
-                        offset = androidx.compose.ui.geometry.Offset(0f, 0f),
-                        blurRadius = 6f
-                    )
-                ),
+                fontFamily = previewFamily,
+                fontWeight = previewWeight,
+                style = TextStyle(shadow = previewShadow),
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
                     .background(Color.Black.copy(alpha = alpha / 100f))
@@ -119,6 +214,66 @@ fun SubtitleStylePanel(
 
         Spacer(Modifier.height(12.dp))
 
+        // 字体
+        Text("字体", color = AppColors.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(7.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SUBTITLE_FONT_OPTIONS.forEach { (key, label) ->
+                PillChip(text = label, selected = fontFamilyKey == key, onClick = { onChangeFontFamily(key) }, small = true)
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // 字重
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("字重", color = AppColors.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(
+                SUBTITLE_WEIGHT_OPTIONS.firstOrNull { it.first == fontWeight }?.second ?: "常规",
+                color = AppColors.TextSecondary,
+                fontSize = 11.5.sp
+            )
+        }
+        Spacer(Modifier.height(7.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SUBTITLE_WEIGHT_OPTIONS.forEach { (weight, label) ->
+                PillChip(text = label, selected = fontWeight == weight, onClick = { onChangeFontWeight(weight) }, small = true)
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // 描边 / 阴影
+        Text("描边 / 阴影", color = AppColors.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(7.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SUBTITLE_EDGE_OPTIONS.forEach { (key, label) ->
+                PillChip(text = label, selected = edgeMode == key, onClick = { onChangeEdgeMode(key) }, small = true)
+            }
+        }
+        Text(
+            "自动：黑底不透明度 ≥70% 时不加描边，低于 70% 时用黑色阴影；描边比阴影更粗",
+            color = AppColors.TextSecondary,
+            fontSize = 10.5.sp,
+            lineHeight = 14.sp,
+            modifier = Modifier.padding(top = 5.dp)
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        // 字体颜色
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -221,7 +376,7 @@ fun SubtitleStylePanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "背景越透明，越依赖黑色描边保证可读性",
+                "背景越透明，越依赖描边/阴影保证可读性",
                 color = AppColors.TextSecondary,
                 fontSize = 10.5.sp,
                 modifier = Modifier.weight(1f)
@@ -236,6 +391,9 @@ fun SubtitleStylePanel(
                     .clickable {
                         onChangeColor(SubtitleStylePrefs.DEFAULT_COLOR)
                         onChangeBgAlpha(SubtitleStylePrefs.DEFAULT_BG_ALPHA)
+                        onChangeFontFamily(SubtitleStylePrefs.DEFAULT_FONT)
+                        onChangeFontWeight(SubtitleStylePrefs.DEFAULT_WEIGHT)
+                        onChangeEdgeMode(SubtitleStylePrefs.DEFAULT_EDGE)
                         customOpen = false
                     }
                     .padding(horizontal = 6.dp, vertical = 4.dp)
