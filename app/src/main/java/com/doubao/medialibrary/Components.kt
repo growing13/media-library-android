@@ -1,5 +1,6 @@
 package com.doubao.medialibrary
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,10 +46,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -190,35 +189,24 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Compos
     }
 }
 
-/** 左上角斜角「中文字幕」角标：高度为封面 20%，斜带与字幕标签同色。放在已裁切圆角的封面 Box 内使用。 */
+/** 左上角「中文字幕」角标：直接使用网页端同款红色斜标图片，高度为封面 1/5。放在已裁切圆角的封面 Box 内使用。 */
 @Composable
-fun ZhSubtitleCornerBadge(modifier: Modifier = Modifier, compact: Boolean = false) {
+fun ZhSubtitleCornerBadge(modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier) {
-        val h = maxHeight * 0.20f
-        if (h <= 0.dp) return@BoxWithConstraints
-        val w = h * 2.83f
-        Box(
+        val badgeHeight = maxHeight * 0.20f
+        if (badgeHeight <= 0.dp) return@BoxWithConstraints
+        val painter = painterResource(R.drawable.sub)
+        val intrinsic = painter.intrinsicSize
+        val ratio = if (intrinsic.height > 0f) intrinsic.width / intrinsic.height else 1f
+        Image(
+            painter = painter,
+            contentDescription = "中文字幕",
+            contentScale = ContentScale.Fit,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .offset(x = (h - w) * 0.5f, y = 0.dp)
-                .graphicsLayer {
-                    rotationZ = -45f
-                    transformOrigin = TransformOrigin(0.5f, 0.5f)
-                }
-                .width(w)
-                .height(h)
-                .background(Color(0xF0336BE0)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = if (compact) "中字" else "中文字幕",
-                color = Color.White,
-                fontSize = (h.value * if (compact) 0.34f else 0.30f).sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
+                .width(badgeHeight * ratio)
+                .height(badgeHeight)
+        )
     }
 }
 
@@ -359,7 +347,7 @@ fun MediaRow(item: MediaSummary, onClick: () -> Unit) {
             imageAlignment = Alignment.CenterEnd
         ) {
             if (item.hasZhSubtitle) {
-                ZhSubtitleCornerBadge(Modifier.matchParentSize(), compact = true)
+                ZhSubtitleCornerBadge(Modifier.matchParentSize())
             }
             if (item.ltxUpdate) {
                 Text(
