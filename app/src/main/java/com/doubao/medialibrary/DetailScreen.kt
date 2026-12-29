@@ -203,7 +203,11 @@ fun DetailScreen(
                                     .clip(RoundedCornerShape(10.dp))
                                     .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(10.dp))
                             ) {
-                                PosterBox(url = d.posterUrl, code = d.code, modifier = Modifier.fillMaxSize())
+                                PosterBox(url = d.posterUrl, code = d.code, modifier = Modifier.fillMaxSize()) {
+                                    if (d.hasZhSubtitle) {
+                                        ZhSubtitleCornerBadge(Modifier.matchParentSize())
+                                    }
+                                }
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
@@ -233,7 +237,8 @@ fun DetailScreen(
                                 ) {
                                     if (d.date.isNotBlank()) Tag(d.date, AppColors.Surface3)
                                     Tag(d.libLabel.ifBlank { d.libId }, AppColors.Surface3)
-                                    if (d.hasSubtitle) Tag("有字幕", AppColors.Blue.copy(alpha = 0.75f))
+                                    if (d.hasZhSubtitle) Tag("中文字幕", AppColors.Blue)
+                                    else if (d.hasSubtitle) Tag("有字幕", AppColors.Blue.copy(alpha = 0.75f))
                                     if (d.ltxUpdate) Tag("可更新LTX", AppColors.Green)
                                 }
                             }
@@ -723,6 +728,12 @@ fun DetailScreen(
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 3
                 )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "备注、收藏、待删除会同步到同番号的其它版本",
+                    color = AppColors.TextSecondary,
+                    fontSize = 11.sp
+                )
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -752,7 +763,7 @@ fun DetailScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "会备份并改写该影片的 NFO 文件",
+                        "会备份并改写该影片的 NFO 文件；备注会同步到同番号的其它版本",
                         color = AppColors.TextSecondary,
                         fontSize = 11.5.sp
                     )
