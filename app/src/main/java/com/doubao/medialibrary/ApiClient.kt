@@ -530,6 +530,21 @@ object ApiClient {
             }
         }
 
+        // 详情接口若未直接透出 has_zh_subtitle，则用同番号兜底查一次列表数据
+        var zhSubtitle = m.optBoolean("has_zh_subtitle", false)
+        if (!zhSubtitle && m.optBoolean("has_subtitle", false)) {
+            try {
+                val q = m.optString("code").ifBlank { m.optString("short_name") }
+                if (q.isNotBlank()) {
+                    val page = getLibrary("", q, "", 1, perPage = 10)
+                    val hit = page.items.firstOrNull { it.id == m.optInt("id", id) }
+                        ?: page.items.firstOrNull { it.code.equals(m.optString("code"), ignoreCase = true) }
+                    if (hit != null) zhSubtitle = hit.hasZhSubtitle
+                }
+            } catch (_: Exception) {
+            }
+        }
+
         return MediaDetail(
             id = m.optInt("id", id),
             libId = m.optString("lib_id"),
@@ -546,7 +561,7 @@ object ApiClient {
             fanartUrl = m.optString("fanart_url"),
             online = m.optBoolean("online", false),
             hasSubtitle = m.optBoolean("has_subtitle", false),
-            hasZhSubtitle = m.optBoolean("has_zh_subtitle", false),
+            hasZhSubtitle = zhSubtitle,
             videos = videos,
             subtitles = subs,
             status = m.optString("status"),
