@@ -212,7 +212,11 @@ fun DetailScreen(
                                     .clip(RoundedCornerShape(10.dp))
                                     .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(10.dp))
                             ) {
-                                PosterBox(url = d.posterUrl, code = d.code, modifier = Modifier.fillMaxSize())
+                                PosterBox(url = d.posterUrl, code = d.code, modifier = Modifier.fillMaxSize()) {
+                                    if (d.hasZhSubtitle) {
+                                        ZhSubtitleCornerBadge(Modifier.matchParentSize())
+                                    }
+                                }
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
