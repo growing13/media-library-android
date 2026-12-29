@@ -140,7 +140,8 @@ fun SubtitleSearchContent(
                 }
                 val fn = resp.optString("filename")
                 val bak = resp.optString("backup")
-                val msg = if (bak.isNotBlank()) "已保存到影视库：$fn（原字幕已备份 .bak）" else "已保存到影视库：$fn"
+                val msg = if (bak.isNotBlank()) "已保存到影视库并标记为中文字幕：$fn（原字幕已备份 .bak）"
+                else "已保存到影视库并标记为中文字幕：$fn"
                 Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                 onSaved(fn)
             } catch (e: Exception) {
