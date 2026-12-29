@@ -168,6 +168,15 @@ fun DetailScreen(
                         if (img.isNotBlank()) {
                             RemoteImage(url = img, modifier = Modifier.fillMaxSize())
                         }
+                        if (d.hasZhSubtitle) {
+                            ZhSubtitleCornerBadge(
+                                Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(top = 54.dp)
+                                    .width(60.dp)
+                                    .height(60.dp)
+                            )
+                        }
                         Box(
                             Modifier
                                 .fillMaxSize()
@@ -203,11 +212,7 @@ fun DetailScreen(
                                     .clip(RoundedCornerShape(10.dp))
                                     .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(10.dp))
                             ) {
-                                PosterBox(url = d.posterUrl, code = d.code, modifier = Modifier.fillMaxSize()) {
-                                    if (d.hasZhSubtitle) {
-                                        ZhSubtitleCornerBadge(Modifier.matchParentSize())
-                                    }
-                                }
+                                PosterBox(url = d.posterUrl, code = d.code, modifier = Modifier.fillMaxSize())
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
