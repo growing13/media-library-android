@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,6 +46,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -186,6 +190,38 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Compos
     }
 }
 
+/** 左上角斜角「中文字幕」角标：高度为封面 20%，斜带与字幕标签同色。放在已裁切圆角的封面 Box 内使用。 */
+@Composable
+fun ZhSubtitleCornerBadge(modifier: Modifier = Modifier, compact: Boolean = false) {
+    BoxWithConstraints(modifier) {
+        val h = maxHeight * 0.20f
+        if (h <= 0.dp) return@BoxWithConstraints
+        val w = h * 2.83f
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = (h - w) * 0.5f, y = 0.dp)
+                .graphicsLayer {
+                    rotationZ = -45f
+                    transformOrigin = TransformOrigin(0.5f, 0.5f)
+                }
+                .width(w)
+                .height(h)
+                .background(Color(0xF0336BE0)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (compact) "中字" else "中文字幕",
+                color = Color.White,
+                fontSize = (h.value * if (compact) 0.34f else 0.30f).sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
 @Composable
 fun MediaGridCard(item: MediaSummary, onClick: () -> Unit, posterRadius: Dp = 10.dp) {
     Column(
@@ -215,6 +251,10 @@ fun MediaGridCard(item: MediaSummary, onClick: () -> Unit, posterRadius: Dp = 10
                         .align(Alignment.BottomCenter)
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
                 )
+                // 左上角：中文字幕斜标（优先于普通“字”角标，不占右下角）
+                if (item.hasZhSubtitle) {
+                    ZhSubtitleCornerBadge(Modifier.matchParentSize())
+                }
                 // 左下角：绿色底白字「可更新LTX」（只由服务端按勾选分类返回 ltx_update）
                 if (item.ltxUpdate) {
                     Text(
@@ -233,7 +273,7 @@ fun MediaGridCard(item: MediaSummary, onClick: () -> Unit, posterRadius: Dp = 10
                 // 右下角：小标记
                 val corner = when {
                     item.videoCount > 1 -> "多P"
-                    item.hasSubtitle -> "字"
+                    item.hasSubtitle && !item.hasZhSubtitle -> "字"
                     else -> ""
                 }
                 if (corner.isNotBlank()) {
@@ -269,7 +309,7 @@ fun MediaGridCard(item: MediaSummary, onClick: () -> Unit, posterRadius: Dp = 10
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
-                            .align(Alignment.TopStart)
+                            .align(Alignment.TopEnd)
                             .padding(6.dp)
                             .background(AppColors.Danger, RoundedCornerShape(4.dp))
                             .padding(horizontal = 4.dp, vertical = 1.5.dp)
@@ -318,6 +358,9 @@ fun MediaRow(item: MediaSummary, onClick: () -> Unit) {
                 .clip(RoundedCornerShape(8.dp)),
             imageAlignment = Alignment.CenterEnd
         ) {
+            if (item.hasZhSubtitle) {
+                ZhSubtitleCornerBadge(Modifier.matchParentSize(), compact = true)
+            }
             if (item.ltxUpdate) {
                 Text(
                     "可更新LTX",
@@ -352,7 +395,10 @@ fun MediaRow(item: MediaSummary, onClick: () -> Unit) {
                     Spacer(Modifier.width(4.dp))
                     Tag("待删", AppColors.Danger)
                 }
-                if (item.hasSubtitle) {
+                if (item.hasZhSubtitle) {
+                    Spacer(Modifier.width(4.dp))
+                    Tag("中文字幕", AppColors.Blue)
+                } else if (item.hasSubtitle) {
                     Spacer(Modifier.width(4.dp))
                     Tag("字幕", AppColors.Blue)
                 }
